@@ -181,6 +181,39 @@ footer a[href^="tel"]{white-space:nowrap}
 .netrow .strip img{width:auto;display:block;filter:grayscale(1) brightness(.45);opacity:.85}
 .netrow .strip img.sil{filter:brightness(0);opacity:.62}
 .netrow .strip li span,.netrow .strip li.txt{font-family:var(--h);font-weight:700;font-size:19px;letter-spacing:-.02em;color:#4A4A4A}
+
+/* results view */
+body.has-results .hero,body.has-results .nets,body.has-results #how,body.has-results #team,body.has-results .end{display:none}
+.results{background:var(--bg);padding:28px 0 72px;min-height:70vh}
+.rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:15px;color:var(--body);margin-bottom:28px}
+.rbar b{color:var(--ink);font-weight:600}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-size:15px;font-weight:600;color:var(--teal-d);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.rgrid{display:grid;grid-template-columns:1fr 400px;gap:32px;align-items:start}
+.rhead{font-family:var(--h);font-size:34px;line-height:1.15;letter-spacing:-.02em;font-weight:700;color:var(--ink);margin:0}
+.rsub{margin:10px 0 22px;font-size:16.5px;color:var(--body);max-width:640px}
+.pcards{list-style:none;margin:0 0 28px;padding:0;display:flex;flex-direction:column;gap:12px}
+.pcard{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:20px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.plogo{display:flex;align-items:center;height:40px}.plogo img{max-height:34px;max-width:140px;width:auto}.plogo img.dk{filter:brightness(0)}
+.pname{font-family:var(--h);font-weight:700;font-size:18px;color:var(--ink)}
+.pmeta{font-size:14.5px;color:var(--muted);margin-top:2px}
+.pspeed{text-align:right}.pspeed b{display:block;font-family:var(--h);font-size:20px;color:var(--ink)}.pspeed span{font-size:13px;color:var(--muted)}
+.ptag{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:5px;background:var(--mint);color:#08534F}
+.ptag.near{background:#FFF4E5;color:#7A3E00}
+.rnext{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 24px}
+.rnext h2{font-size:17px;margin:0 0 12px}
+.rnext ol{margin:0;padding-left:20px;color:var(--body);font-size:15.5px;line-height:1.7}
+.rnext b{color:var(--ink);font-weight:600}
+.rsrc{margin:16px 0 0;font-size:13px;color:var(--muted)}
+.rside{position:sticky;top:90px}
+.lcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(11,27,43,.06)}
+.lcard h2{font-size:21px;margin:0 0 6px}
+.lsub{margin:0 0 18px;font-size:15px;color:var(--body)}
+.lcard .lfield{margin-bottom:14px}
+.lnote{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;font-size:13px;color:var(--muted)}
+.ltalk{margin:14px 0 0;text-align:center;font-size:14.5px;color:var(--body)}.ltalk a{font-weight:600;white-space:nowrap}
+.rdone{max-width:620px;margin:20px auto 0;text-align:center}
+.rdone .rsub{margin-left:auto;margin-right:auto}.rdone .rnext{text-align:left;margin:0 0 22px}
+body.has-results .sticky{display:none !important}
 [hidden]{display:none !important}
 :focus-visible{outline:3px solid var(--glow);outline-offset:2px}
 @media (min-width:901px){.sticky{display:none !important}}
@@ -228,6 +261,18 @@ footer a[href^="tel"]{white-space:nowrap}
  .netrow .strip{gap:6px 26px}.netrow .strip li{height:40px}.netrow .strip img{transform:scale(.85);transform-origin:center}
  .mapfig figcaption{justify-content:flex-start;text-align:left}
 }
+
+@media (max-width:900px){
+ .results{padding:16px 0 48px}
+ .rbar{padding:12px 14px;font-size:14px;margin-bottom:20px}
+ .rgrid{grid-template-columns:1fr;gap:20px}
+ .rhead{font-size:26px}.rsub{font-size:15.5px;margin-bottom:18px}
+ .pcard{grid-template-columns:1fr auto;gap:10px 14px;padding:16px}
+ .plogo{grid-column:1/-1;height:32px}.plogo img{max-height:28px}
+ .rside{position:static}
+ .lcard{padding:20px 18px}
+ .rmain .rnext{display:none}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none !important;scroll-behavior:auto !important}}
 </style>
 </head>
@@ -256,36 +301,6 @@ footer a[href^="tel"]{white-space:nowrap}
 <p class="privnote">No account needed. We only ask for your number if you want confirmed options.</p>
 </form>
 
-<div class="card" id="panel" aria-live="polite" hidden>
-<div id="result" hidden>
-<p class="kicker label">Preliminary result</p>
-<p id="resAddr" style="margin:0 0 10px;font-size:15px;color:var(--body)"></p>
-<span class="prelim">From FCC data · confirmed by a person before you sign up</span>
-<div id="resBox"><p id="resHead"></p></div>
-<ul class="prov" id="resList"></ul>
-<p class="body" id="resAsk"></p>
-<div class="before"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Your number is used only to text you confirmed options for this address. Never sold. Shared with a provider only if you choose to sign up.</span></div>
-<form id="leadForm" novalidate>
-<div class="lf">
-<div class="lfield"><label for="name">First name</label><input id="name" autocomplete="given-name" required></div>
-<div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
-</div>
-<input class="hp" tabindex="-1" autocomplete="off" name="website" id="website" aria-hidden="true">
-<label class="consent"><input type="checkbox" id="consent"><span>I agree that MyFiberCheck (operated by Quota) may call or text me at this number about internet service, including by automated means. Consent isn't required to buy anything. Msg &amp; data rates may apply. Reply STOP to opt out. See our <a href="/privacy">Privacy Policy</a>.</span></label>
-<button type="submit" class="cta full" id="leadBtn">Text me my options</button>
-<p class="err" id="leadErr" role="alert" hidden></p>
-</form>
-<p class="src">Source: <a href="https://broadbandmap.fcc.gov" target="_blank" rel="noopener">FCC National Broadband Map</a>, <span class="asof"></span>. Preliminary until our team confirms your exact address.</p>
-</div>
-<div id="done" hidden style="text-align:center">
-<svg width="60" height="60" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#E5F6F3"/><path d="M20 33l8 8 16-18" stroke="#0E7C7B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<h2 style="font-size:26px;margin:12px 0 8px" id="doneHead">You're all set</h2>
-<p class="body">A person on our team is confirming your exact address with the providers. Watch for a text with your confirmed options.</p>
-<div style="background:var(--bg);border-radius:10px;padding:16px;text-align:left;font-size:15px;line-height:1.7;color:var(--body);margin-bottom:16px">
-<strong style="color:var(--ink)">What happens next</strong><br>1. We check your exact address with each provider<br>2. You get a text with your confirmed options<br>3. If you choose one, we help set up the install</div>
-<button type="button" class="cta full" id="shareBtn" style="background:#fff;color:var(--teal-d);border:1.5px solid var(--btn)">Know a neighbor? Share this check</button>
-</div>
-</div>
 </div>
 
 <figure class="mapfig">
@@ -293,6 +308,41 @@ footer a[href^="tel"]{white-space:nowrap}
 <figcaption><span>Source: FCC National Broadband Map, <span class="asof"></span></span></figcaption>
 </figure>
 </div></section>
+
+<section class="results" id="panel" aria-live="polite" hidden><div class="wrap">
+<div class="rbar"><span>Results for <b id="resAddr"></b></span><button type="button" class="linkbtn" id="changeAddr">Change address</button></div>
+<div class="rgrid" id="result" hidden>
+<div class="rmain">
+<div id="resBox"><h1 class="rhead" id="resHead"></h1></div>
+<p class="rsub" id="resSub"></p>
+<ul class="pcards" id="resList"></ul>
+<div class="rnext"><h2>What happens next</h2><ol><li><b>We confirm your exact address</b> with each provider.</li><li><b>You get a text</b> with the plans and prices actually available.</li><li><b>You decide.</b> If you pick one, we help schedule the install. No obligation.</li></ol></div>
+<p class="rsrc">Results use coverage providers report to the <a href="https://broadbandmap.fcc.gov" target="_blank" rel="noopener">FCC National Broadband Map</a> (<span class="asof"></span>). Availability is confirmed before any order.</p>
+</div>
+<aside class="rside">
+<form id="leadForm" class="lcard" novalidate>
+<h2 id="resAsk">Get your confirmed plans and pricing</h2>
+<p class="lsub" id="lsub">We'll check your exact address with each provider and text you the real plans and prices.</p>
+<div class="lfield"><label for="name">First name</label><input id="name" autocomplete="given-name" required></div>
+<div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
+<input class="hp" tabindex="-1" autocomplete="off" name="website" id="website" aria-hidden="true">
+<label class="consent"><input type="checkbox" id="consent"><span>I agree that MyFiberCheck (operated by Quota) may call or text me at this number about internet service, including by automated means. Consent isn't required to buy anything. Msg &amp; data rates may apply. Reply STOP to opt out. See our <a href="/privacy">Privacy Policy</a>.</span></label>
+<button type="submit" class="cta full" id="leadBtn">Get my confirmed options</button>
+<p class="err" id="leadErr" role="alert" hidden></p>
+<p class="lnote"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Free · No credit check · Never sold</p>
+</form>
+<p class="ltalk">Prefer to talk? Call or text <a href="tel:+19177206053">(917) 720-6053</a></p>
+</aside>
+</div>
+<div id="done" class="rdone" hidden>
+<svg width="56" height="56" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#E5F6F3"/><path d="M20 33l8 8 16-18" stroke="#0E7C7B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1 class="rhead" id="doneHead">You're all set</h1>
+<p class="rsub">We're confirming your exact address with the providers now. Watch for a text from <b>(917) 720-6053</b> with your options.</p>
+<div class="rnext"><h2>What happens next</h2><ol><li><b>We confirm your address</b> with each provider.</li><li><b>You get a text</b> with real plans and prices.</li><li><b>You decide.</b> No obligation.</li></ol></div>
+<button type="button" class="cta" id="shareBtn" style="background:#fff;color:var(--teal-d);border:1.5px solid var(--btn)">Know a neighbor? Share this check</button>
+</div>
+</div></section>
+
 
 <section class="nets" id="providers"><div class="wrap">
 <div class="netrow">{{STRIP}}</div>
@@ -356,7 +406,7 @@ const PHONE = '(917) 720-6053';
 const ASOF = 'June 2026 data';
 if (PHONE) { const a = document.getElementById('callLink'); a.hidden = false; a.href = 'tel:' + PHONE.replace(/\D/g, ''); document.getElementById('callNum').textContent = PHONE; }
 document.querySelectorAll('.strip li').length && document.querySelectorAll('.netcount').forEach(e => { if (location.pathname === '/') e.textContent = '13'; });
-document.getElementById('navCta').addEventListener('click', e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.getElementById('addr').focus(), 350); });
+document.getElementById('navCta').addEventListener('click', e => { e.preventDefault(); if (document.body.classList.contains('has-results')) { document.body.classList.remove('has-results'); document.getElementById('panel').hidden = true; } window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.getElementById('addr').focus(), 350); });
 document.querySelectorAll('.asof').forEach(e => e.textContent = ASOF);
 const qs = new URLSearchParams(location.search);
 const source = (window.mfc && mfc.source) || qs.get('src') || qs.get('utm_source') || 'direct';
@@ -417,30 +467,46 @@ $('checkForm').addEventListener('submit', async e => {
   finally { $('checkBtn').disabled = false; $('checkBtn').innerHTML = 'Check availability <span aria-hidden="true" class="arr">→</span>'; }
 });
 
+const LOGO = {'AT&T':'att.png','Verizon':'verizon.svg','Frontier':'frontier.svg','Quantum':'quantum.svg','Brightspeed':'brightspeed.png','Fidium':'fidium.svg','Point Broadband':'pointbroadband.png','Bluepeak':'bluepeak.svg','Ripple':'ripple.svg','Kinetic':'kinetic.svg','Ting':'ting.svg','Wire3':'wire3.png'};
+const logoFor = n => { for (const k in LOGO) if (n.startsWith(k)) return '/logos/' + LOGO[k]; return null; };
+const tc = a => a.toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/\b(Nw|Ne|Sw|Se|Us|Po)\b/g, m => m.toUpperCase()).replace(/, ([A-Za-z]{2}), (\d{5})/, (m, st, z) => ', ' + st.toUpperCase() + ' ' + z);
+function showResults(on) {
+  document.body.classList.toggle('has-results', on); $('panel').hidden = !on;
+  window.scrollTo({ top: 0 });
+}
 function showResult(d) {
-  $('panel').hidden = false; $('done').hidden = true; $('result').hidden = false;
-  $('resAddr').textContent = d.matched;
-  const n = d.providers.length, box = $('resBox'), list = $('resList');
+  showResults(true); $('done').hidden = true; $('result').hidden = false;
+  $('resAddr').textContent = tc(d.matched);
+  const n = d.providers.length, list = $('resList');
   list.innerHTML = '';
-  d.providers.forEach(p => { const li = document.createElement('li'); li.textContent = p.name; const s = document.createElement('span'); s.textContent = 'up to ' + fmt(p.down); li.appendChild(s); list.appendChild(li); });
+  d.providers.forEach(p => {
+    const li = document.createElement('li'); li.className = 'pcard';
+    const lg = logoFor(p.name);
+    li.innerHTML = `<div class="plogo">${lg ? `<img src="${lg}" alt=""${/quantum|brightspeed/.test(lg) ? ' class="dk"' : ''}>` : ''}</div><div><div class="pname"></div><div class="pmeta">Fiber internet</div><span class="ptag${d.level === 'nearby' ? ' near' : ''}">${d.level === 'nearby' ? 'Reported nearby' : 'Reported at your address'}</span></div><div class="pspeed"><span>Speeds up to</span><b></b></div>`;
+    li.querySelector('.pname').textContent = p.name; li.querySelector('.pspeed b').textContent = fmt(p.down);
+    list.appendChild(li);
+  });
   list.hidden = !n;
   if (d.level === 'exact') {
-    box.className = 'good'; $('resHead').textContent = n === 1 ? 'Good news! 1 fiber provider reports service here' : `Good news! ${n} fiber providers report service here`;
-    $('resAsk').textContent = 'Where should we text your options and prices?';
+    $('resHead').textContent = n === 1 ? `${d.providers[0].name} reports fiber at your address` : `${n} fiber providers report service at your address`;
+    $('resSub').textContent = 'This is a preliminary result from FCC data. We confirm your exact address with the provider before you sign up.';
+    $('resAsk').textContent = 'Get your confirmed plans and pricing';
     last.status = 'Likely available';
   } else if (d.level === 'nearby') {
-    box.className = 'warn'; $('resHead').textContent = 'Fiber is reported right around your address';
-    $('resAsk').textContent = "It's very close, so we'll confirm your exact home. Where should we text you?";
+    $('resHead').textContent = 'Fiber is reported right next to your address';
+    $('resSub').textContent = "Providers report fiber on your block but not at your exact address yet. That's often just a mapping gap, so we'll confirm your home directly.";
+    $('resAsk').textContent = 'Confirm fiber at your home';
     last.status = 'Nearby - confirm';
   } else {
-    box.className = 'info'; $('resHead').textContent = "We'll check your address by hand";
-    $('resAsk').textContent = "New lines often aren't on the map yet. Leave your number and we'll check every provider we work with.";
+    $('resHead').textContent = 'No fiber reported at this address yet';
+    $('resSub').textContent = "The FCC map can lag new construction by months. We can check every network we work with by hand and text you what we find.";
+    $('resAsk').textContent = 'Have us check by hand';
     last.status = 'Needs manual check';
   }
-  $('leadBtn').textContent = n ? 'Text me my options' : 'Check my address by hand';
-  $('panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  $('name').focus({ preventScroll: true });
+  $('lsub').textContent = n ? "We'll check your exact address with the provider" + (n > 1 ? 's' : '') + " and text you the real plans and prices." : "We'll check with each fiber network we work with and text you what's available.";
+  $('leadBtn').textContent = n ? 'Get my confirmed options' : 'Check my address by hand';
 }
+$('changeAddr').addEventListener('click', () => { T('change_addr'); showResults(false); setTimeout(() => { addrIn.focus(); addrIn.select(); }, 50); });
 
 $('leadForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -457,7 +523,7 @@ $('leadForm').addEventListener('submit', async e => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     T('lead_ok', { status: last.status });
-    $('result').hidden = true; $('done').hidden = false;
+    $('result').hidden = true; $('done').hidden = false; window.scrollTo({ top: 0 });
     $('doneHead').textContent = "You're all set, " + body.name.trim().split(' ')[0];
   } catch (x) { T('lead_error', { msg: String(x.message).slice(0, 60) }); err.textContent = x.message || 'Something went wrong. Please try again.'; err.hidden = false; }
   finally { $('leadBtn').disabled = false; }
