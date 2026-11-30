@@ -437,7 +437,7 @@ let last = null;
 const sugg = $('sugg'), addrIn = $('addr'); let tmr, items = [], sel = -1;
 function closeS(){ sugg.hidden = true; addrIn.setAttribute('aria-expanded','false'); sel = -1; }
 let picked = null;
-function pick(i){ T('suggest_pick'); addrIn.value = items[i].full; picked = { label: items[i].full, lat: items[i].lat, lng: items[i].lng, zip: items[i].zip, state: items[i].state }; closeS(); $('checkForm').requestSubmit(); }
+function pick(i){ T('suggest_pick'); addrIn.value = items[i].full; picked = { label: items[i].full, lat: items[i].lat, lng: items[i].lng, zip: items[i].zip, state: items[i].state, approx: !!items[i].approx }; closeS(); $('checkForm').requestSubmit(); }
 addrIn.addEventListener('focus', () => T('addr_focus', null, true));
 addrIn.addEventListener('input', () => {
   clearTimeout(tmr); const q = addrIn.value.trim();
@@ -445,11 +445,20 @@ addrIn.addEventListener('input', () => {
   if (q.length < 5 || !/\d/.test(q)) return closeS();
   tmr = setTimeout(async () => {
     try {
-      const r = await fetch('https://photon.komoot.io/api/?limit=5&lang=en&layer=house&bbox=-170,18,-65,72&q=' + encodeURIComponent(q));
+      const r = await fetch('https://photon.komoot.io/api/?limit=10&lang=en&layer=house&layer=street&bbox=-170,18,-65,72&q=' + encodeURIComponent(q));
       const d = await r.json();
-      items = d.features.map(f => ({ ...f.properties, _lng: f.geometry.coordinates[0], _lat: f.geometry.coordinates[1] })).filter(p => p.countrycode === 'US' && p.housenumber && p.street)
-        .map(p => ({ line1: p.housenumber + ' ' + p.street, line2: [p.city || p.town || p.village || p.county, p.state, p.postcode].filter(Boolean).join(', '), lat: p._lat, lng: p._lng, zip: p.postcode, state: p.state }))
-        .map(x => ({ ...x, full: x.line1 + ', ' + x.line2 })).filter((x, i, a) => a.findIndex(y => y.full === x.full) === i);
+      const num = (q.match(/^\s*(\d+[a-z]?)\b/i) || [])[1];
+      const words = q.replace(/^\s*\d+[a-z]?\s*/i, '').toLowerCase().split(/[\s,]+/).filter(w => w.length >= 3 && !/^(st|street|ave|avenue|rd|road|way|dr|drive|ln|lane|ct|court|blvd|cir|pl|apt|unit)$/.test(w));
+      const key = words[0] || '';
+      const place = p => [p.city || p.town || p.village || p.county, p.state, p.postcode].filter(Boolean).join(', ');
+      items = d.features.map(f => ({ ...f.properties, _lng: f.geometry.coordinates[0], _lat: f.geometry.coordinates[1] })).filter(p => p.countrycode === 'US').map(p => {
+        const street = p.housenumber ? p.street : (p.osm_key === 'highway' ? p.name : null);
+        if (!street || (key && !street.toLowerCase().includes(key))) return null;
+        if (p.housenumber) return { line1: p.housenumber + ' ' + street, line2: place(p), lat: p._lat, lng: p._lng, zip: p.postcode, state: p.state };
+        if (!num) return null;
+        return { line1: num + ' ' + street, line2: place(p), lat: p._lat, lng: p._lng, zip: p.postcode, state: p.state, approx: true };
+      }).filter(Boolean)
+        .map(x => ({ ...x, full: x.line1 + ', ' + x.line2 })).filter((x, i, a) => a.findIndex(y => y.full === x.full) === i).slice(0, 5);
       if (!items.length || addrIn.value.trim() !== q || document.activeElement !== addrIn || $('checkBtn').disabled) return closeS();
       sugg.innerHTML = '';
       items.forEach((x, i) => { const li = document.createElement('li'); li.role = 'option'; li.id = 'opt' + i; li.textContent = x.line1 + ' '; const sp = document.createElement('span'); sp.textContent = x.line2; li.appendChild(sp); li.addEventListener('mousedown', e => { e.preventDefault(); pick(i); }); sugg.appendChild(li); });

@@ -106,7 +106,7 @@ async function geocode(address, hint) {
   let g = null;
   try { g = await censusGeocode(address); } catch {}
   if (!g) { const s2 = stripUnit(address); if (s2 !== address) try { g = await censusGeocode(s2); } catch {} }
-  if (!g && hint && inUS(+hint.lat, +hint.lng)) g = { matched: String(hint.label || address).slice(0, 200), lat: +hint.lat, lng: +hint.lng, zip: String(hint.zip || '').slice(0, 10), state: String(hint.state || '').slice(0, 20), via: 'pick' };
+  if (!g && hint && inUS(+hint.lat, +hint.lng)) g = { matched: String(hint.label || address).slice(0, 200), lat: +hint.lat, lng: +hint.lng, zip: String(hint.zip || '').slice(0, 10), state: String(hint.state || '').slice(0, 20), via: hint.approx ? 'pick-street' : 'pick' };
   if (!g) try { g = await photonGeocode(address); } catch {}
   return g;
 }
@@ -117,7 +117,8 @@ app.post('/api/check', async (req, res) => {
   try {
     const g = await geocode(address, req.body?.hint);
     if (!g) { const d = stats.days[today()]; if (d && !isOwner(req)) d.results.unplaced = (d.results.unplaced || 0) + 1; return res.json({ found: false }); }
-    const { level, rows } = lookup(g.lat, g.lng);
+    let { level, rows } = lookup(g.lat, g.lng);
+    if (g.via === 'pick-street' && level === 'exact') level = 'nearby'; // street-level location only, so never claim the exact house
     const providers = rows
       .sort((a, b) => b[1] - a[1])
       .map(([k, down]) => ({ name: cov.isps[k], down }));
