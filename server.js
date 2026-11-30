@@ -149,7 +149,7 @@ app.post('/api/lead', async (req, res) => {
     consent: b.consent === true ? 'yes' : 'no',
     page: clean(b.page, 200),
   };
-  if (!lead.name || lead.phone.replace(/\D/g, '').length < 10) return res.status(400).json({ error: 'Please add your name and a 10-digit phone number.' });
+  if (lead.phone.replace(/\D/g, '').length < 10) return res.status(400).json({ error: 'Please add a 10-digit mobile number.' });
   if (lead.consent !== 'yes') return res.status(400).json({ error: 'Please check the box so we can text you.' });
   if (b.website) return res.json({ ok: true }); // honeypot
   if (PREVIEW) { console.log('PREVIEW lead (not delivered):', lead.name); return res.json({ ok: true, preview: true }); }
@@ -222,7 +222,7 @@ app.post('/api/referral', async (req, res) => {
 
 
 // ---------- visitor sessions (from /t.js) ----------
-const STEPS = [['view','Landed on the site'],['engaged','Scrolled or interacted'],['addr_focus','Clicked the address box'],['addr_typed','Typed an address'],['check_submit','Pressed "Check my address"'],['check_result','Saw their result'],['name_focus','Started the contact form'],['phone_focus','Clicked the phone field'],['consent_on','Checked the consent box'],['lead_submit','Pressed "Text me my options"'],['lead_ok','Became a lead']];
+const STEPS = [['view','Landed on the site'],['engaged','Scrolled or interacted'],['addr_focus','Clicked the address box'],['addr_typed','Typed an address'],['check_submit','Pressed "Check my address"'],['check_result','Saw their result'],['name_focus','Started the contact form'],['phone_focus','Clicked the phone field'],['consent_on','Checked the consent box'],['lead_submit','Pressed "Get my confirmed options"'],['lead_ok','Became a lead']];
 const sessIdx = new Map(stats.sessions.map(x => [x.id, x]));
 function uaInfo(ua) {
   const os = /iphone|ipad|ipod/i.test(ua) ? 'iOS' : /android/i.test(ua) ? 'Android' : /mac os x/i.test(ua) ? 'Mac' : /windows/i.test(ua) ? 'Windows' : /cros/i.test(ua) ? 'ChromeOS' : /linux/i.test(ua) ? 'Linux' : 'Other';
@@ -333,7 +333,7 @@ app.get('/fiber-internet/:st', (req, res, next) => {
   const top = list.slice(0, 120);
   const city = `<section class="city">
 <h2>Fiber internet in ${esc(STATES[st])}</h2>
-<p class="body">Fiber providers we sell report service in ${num(list.length)} ${esc(STATES[st])} cities and towns. Here's where coverage is strongest, based on FCC National Broadband Map data. Pick your city for details, or check your exact address above.</p>
+<p class="body">Fiber providers we check report service in ${num(list.length)} ${esc(STATES[st])} cities and towns. Here's where coverage is strongest, based on FCC National Broadband Map data. Pick your city for details, or check your exact address above.</p>
 <table><thead><tr><th>Provider</th><th>Top speed in ${esc(st)}</th></tr></thead><tbody>${[...provs.entries()].sort((a, b) => b[1][0] - a[1][0]).map(([k, p]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>up to ${spd(p[1])}</td></tr>`).join('')}</tbody></table>
 <h3 style="font-size:20px;margin:24px 0 8px">Cities with fiber in ${esc(STATES[st])}</h3>
 <ul class="links">${top.map(c => `<li><a href="/fiber-internet/${st.toLowerCase()}/${c.slug}">${esc(c.name)}</a></li>`).join('')}</ul>
@@ -360,13 +360,13 @@ app.get('/fiber-internet/:st/:slug', (req, res, next) => {
   const listStr = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
   const nearby = c.nearby.map(s => byState.get(st).get(s)).filter(Boolean);
   const faq = [
-    [`Is fiber internet available in ${place}?`, `Yes, in many parts of ${c.name}. Fiber providers we sell report service to at least ${num(c.homes)} homes in and around ${c.name}, according to FCC National Broadband Map data. Coverage changes street by street, so check your exact address.`],
+    [`Is fiber internet available in ${place}?`, `Yes, in many parts of ${c.name}. Fiber providers we check report service to at least ${num(c.homes)} homes in and around ${c.name}, according to FCC National Broadband Map data. Coverage changes street by street, so check your exact address.`],
     [`Which fiber providers serve ${c.name}?`, `${listStr} ${names.length > 1 ? 'report' : 'reports'} fiber service in the ${c.name} area. ${pname(k0)} covers the most homes (about ${num(n0)}).`],
     [`What is the fastest fiber internet in ${c.name}?`, `${pname(fastest[0])} reports plans up to ${spd(fastest[2])} in the ${c.name} area. Actual speeds and pricing depend on your address and the plan you choose.`],
   ];
   const city = `<section class="city">
 <h2>Fiber internet in ${esc(place)}</h2>
-<p class="body">Fiber providers we sell report service to at least <strong>${num(c.homes)} homes</strong> in and around ${esc(c.name)}. ${esc(pname(k0))} covers the most, and ${esc(pname(fastest[0]))} offers the fastest plans, up to ${spd(fastest[2])}. Availability changes from one street to the next, so the only way to know for sure is to check your address.</p>
+<p class="body">Fiber providers we check report service to at least <strong>${num(c.homes)} homes</strong> in and around ${esc(c.name)}. ${esc(pname(k0))} covers the most, and ${esc(pname(fastest[0]))} offers the fastest plans, up to ${spd(fastest[2])}. Availability changes from one street to the next, so the only way to know for sure is to check your address.</p>
 <table><thead><tr><th>Provider</th><th>Homes with fiber reported</th><th>Top speed</th></tr></thead><tbody>${c.providers.map(([k, n, d]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${num(n)}</td><td>up to ${spd(d)}</td></tr>`).join('')}</tbody></table>
 <p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Counts are homes in and near ${esc(c.name)} where each provider reports fiber.</p>
 ${faq.map(([q, a]) => `<div class="q"><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}
@@ -376,7 +376,7 @@ ${nearby.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber near ${esc
     title: `Fiber Internet in ${place}: Providers & Availability (2026) | MyFiberCheck`,
     desc: `${names.length} fiber provider${names.length > 1 ? 's' : ''} report service in ${place}, with plans up to ${spd(fastest[2])}. Check fiber availability at your exact ${c.name} address for free.`,
     h1: `Find fiber internet at your ${c.name} address.`,
-    lede: `${names.length > 1 ? `${names.length} fiber providers report` : `${names[0]} reports`} service in ${c.name}. Check your exact address in about 5 seconds, and we'll text you your options.`,
+    lede: `${names.length > 1 ? `${names.length} fiber providers report` : `${names[0]} reports`} service in ${c.name}. Check your exact address for free and see preliminary results instantly.`,
     city, noindex: c.homes < INDEX_MIN, strip: c.providers.map(p => p[0]), stripLabel: `Fiber providers in ${c.name}`,
     schema: [
       { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },

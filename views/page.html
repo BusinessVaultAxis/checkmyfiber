@@ -183,7 +183,7 @@ footer a[href^="tel"]{white-space:nowrap}
 .netrow .strip li span,.netrow .strip li.txt{font-family:var(--h);font-weight:700;font-size:19px;letter-spacing:-.02em;color:#4A4A4A}
 
 /* results view */
-body.has-results .hero,body.has-results .nets,body.has-results #how,body.has-results #team,body.has-results .end{display:none}
+body.has-results .hero,body.has-results .nets,body.has-results .city,body.has-results #city,body.has-results #how,body.has-results #team,body.has-results .end{display:none}
 .results{background:var(--bg);padding:28px 0 72px;min-height:70vh}
 .rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:15px;color:var(--body);margin-bottom:28px}
 .rbar b{color:var(--ink);font-weight:600}
@@ -209,6 +209,7 @@ body.has-results .hero,body.has-results .nets,body.has-results #how,body.has-res
 .lcard h2{font-size:21px;margin:0 0 6px}
 .lsub{margin:0 0 18px;font-size:15px;color:var(--body)}
 .lcard .lfield{margin-bottom:14px}
+.opt{font-weight:400;color:var(--muted)}
 .lnote{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;font-size:13px;color:var(--muted)}
 .ltalk{margin:14px 0 0;text-align:center;font-size:14.5px;color:var(--body)}.ltalk a{font-weight:600;white-space:nowrap}
 .rdone{max-width:620px;margin:20px auto 0;text-align:center}
@@ -340,8 +341,8 @@ body.has-results .sticky{display:none !important}
 <form id="leadForm" class="lcard" novalidate>
 <h2 id="resAsk">Get your confirmed plans and pricing</h2>
 <p class="lsub" id="lsub">We'll check your exact address with each provider and text you the real plans and prices.</p>
-<div class="lfield"><label for="name">First name</label><input id="name" autocomplete="given-name" required></div>
 <div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
+<div class="lfield"><label for="name">First name <span class="opt">(optional)</span></label><input id="name" autocomplete="given-name"></div>
 <input class="hp" tabindex="-1" autocomplete="off" name="website" id="website" aria-hidden="true">
 <label class="consent"><input type="checkbox" id="consent"><span>I agree that MyFiberCheck (operated by Quota) may call or text me at this number about internet service, including by automated means. Consent isn't required to buy anything. Msg &amp; data rates may apply. Reply STOP to opt out. See our <a href="/privacy">Privacy Policy</a>.</span></label>
 <button type="submit" class="cta full" id="leadBtn">Get my confirmed options</button>
@@ -535,12 +536,12 @@ function showResult(d) {
     last.status = 'Address not on map - check by hand';
   } else {
     $('resHead').textContent = 'No fiber reported at this address yet';
-    $('resSub').textContent = "The FCC map can lag new construction by months. We can check every network we work with by hand and text you what we find.";
-    $('resAsk').textContent = 'Have us check by hand';
+    $('resSub').textContent = "The FCC map can lag new construction by months, and networks expand street by street. We can check every network we work with by hand, and text you if fiber reaches your street.";
+    $('resAsk').textContent = 'Check by hand and get notified';
     last.status = 'Needs manual check';
   }
-  $('lsub').textContent = n ? "We'll check your exact address with the provider" + (n > 1 ? 's' : '') + " and text you the real plans and prices." : "We'll check with each fiber network we work with and text you what's available.";
-  $('leadBtn').textContent = n ? 'Get my confirmed options' : 'Check my address by hand';
+  $('lsub').textContent = n ? "We'll check your exact address with the provider" + (n > 1 ? 's' : '') + " and text you the real plans and prices." : (d.level === 'none' ? "We'll check every network we work with by hand, and text you if fiber becomes available at your address." : "We'll check with each fiber network we work with and text you what's available.");
+  $('leadBtn').textContent = n ? 'Get my confirmed options' : (d.level === 'none' ? 'Check by hand & notify me' : 'Check my address by hand');
 }
 $('changeAddr').addEventListener('click', () => { T('change_addr'); showResults(false); setTimeout(() => { addrIn.focus(); addrIn.select(); }, 50); });
 
@@ -551,7 +552,7 @@ $('leadForm').addEventListener('submit', async e => {
     address: last.address, matched: last.matched, zip: last.zip, state: last.state, status: last.status,
     providers: last.providers.map(p => p.name + ' (' + fmt(p.down) + ')').join(', '), source, page: location.pathname };
   T('lead_submit');
-  if (!body.name.trim() || body.phone.replace(/\D/g, '').length < 10) { T('lead_invalid', { why: !body.name.trim() ? 'name' : 'phone' }); err.textContent = 'Please add your first name and a 10-digit mobile number.'; err.hidden = false; return; }
+  if (body.phone.replace(/\D/g, '').length < 10) { T('lead_invalid', { why: 'phone' }); err.textContent = 'Please add a 10-digit mobile number.'; err.hidden = false; return; }
   if (!body.consent) { T('lead_invalid', { why: 'consent' }); err.textContent = 'Please check the box so we can text you your options.'; err.hidden = false; return; }
   $('leadBtn').disabled = true;
   try {
@@ -560,7 +561,7 @@ $('leadForm').addEventListener('submit', async e => {
     if (!r.ok) throw new Error(d.error);
     T('lead_ok', { status: last.status });
     $('result').hidden = true; $('done').hidden = false; window.scrollTo({ top: 0 });
-    $('doneHead').textContent = "You're all set, " + body.name.trim().split(' ')[0];
+    $('doneHead').textContent = body.name.trim() ? "You're all set, " + body.name.trim().split(' ')[0] : "You're all set";
   } catch (x) { T('lead_error', { msg: String(x.message).slice(0, 60) }); err.textContent = x.message || 'Something went wrong. Please try again.'; err.hidden = false; }
   finally { $('leadBtn').disabled = false; }
 });
