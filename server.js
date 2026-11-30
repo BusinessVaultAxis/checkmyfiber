@@ -77,7 +77,7 @@ function lookup(lat, lng) {
   return { level: near.size ? 'nearby' : 'none', rows: [...near.values()] };
 }
 
-async function geocode(address) {
+async function censusGeocode(address) {
   const u = new URL('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress');
   u.searchParams.set('address', address);
   u.searchParams.set('benchmark', 'Public_AR_Current');
@@ -86,15 +86,37 @@ async function geocode(address) {
   if (!r.ok) throw new Error('geocoder ' + r.status);
   const m = (await r.json())?.result?.addressMatches?.[0];
   if (!m) return null;
-  return { matched: m.matchedAddress, lat: m.coordinates.y, lng: m.coordinates.x, zip: m.addressComponents?.zip, state: m.addressComponents?.state, city: m.addressComponents?.city };
+  return { matched: m.matchedAddress, lat: m.coordinates.y, lng: m.coordinates.x, zip: m.addressComponents?.zip, state: m.addressComponents?.state, city: m.addressComponents?.city, via: 'census' };
+}
+const inUS = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat > 17 && lat < 72 && lng > -180 && lng < -64;
+const ST = {alabama:'AL',alaska:'AK',arizona:'AZ',arkansas:'AR',california:'CA',colorado:'CO',connecticut:'CT',delaware:'DE','district of columbia':'DC',florida:'FL',georgia:'GA',hawaii:'HI',idaho:'ID',illinois:'IL',indiana:'IN',iowa:'IA',kansas:'KS',kentucky:'KY',louisiana:'LA',maine:'ME',maryland:'MD',massachusetts:'MA',michigan:'MI',minnesota:'MN',mississippi:'MS',missouri:'MO',montana:'MT',nebraska:'NE',nevada:'NV','new hampshire':'NH','new jersey':'NJ','new mexico':'NM','new york':'NY','north carolina':'NC','north dakota':'ND',ohio:'OH',oklahoma:'OK',oregon:'OR',pennsylvania:'PA','rhode island':'RI','south carolina':'SC','south dakota':'SD',tennessee:'TN',texas:'TX',utah:'UT',vermont:'VT',virginia:'VA',washington:'WA','west virginia':'WV',wisconsin:'WI',wyoming:'WY','puerto rico':'PR'};
+async function photonGeocode(address) {
+  const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&bbox=-180,17,-64,72&q=' + encodeURIComponent(address), { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'MyFiberCheck/1.0 (contact@myfibercheck.com)' } });
+  if (!r.ok) return null;
+  const f = (await r.json())?.features?.[0]; const p = f?.properties;
+  if (!p || p.countrycode !== 'US' || !p.street || !p.housenumber) return null;
+  if ((address.match(/\d+/) || [''])[0] !== String(p.housenumber).match(/\d+/)?.[0]) return null; // must be the same house number
+  const [lng, lat] = f.geometry.coordinates; if (!inUS(lat, lng)) return null;
+  const st = ST[String(p.state || '').toLowerCase()] || p.state;
+  return { matched: [[p.housenumber, p.street].filter(Boolean).join(' '), p.city || p.town || p.village || p.county, [st, p.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', '), lat, lng, zip: p.postcode, state: st, via: 'photon' };
+}
+const stripUnit = a => a.replace(/\s*(,\s*)?(apt|apartment|unit|ste|suite|lot|#|bldg|building|fl|floor|rm|room)\.?\s*#?\s*[\w-]+/i, '').replace(/\s+,/g, ',').trim();
+// Census first (most precise), then without unit number, then the coordinates of the suggestion the visitor picked, then a second geocoder
+async function geocode(address, hint) {
+  let g = null;
+  try { g = await censusGeocode(address); } catch {}
+  if (!g) { const s2 = stripUnit(address); if (s2 !== address) try { g = await censusGeocode(s2); } catch {} }
+  if (!g && hint && inUS(+hint.lat, +hint.lng)) g = { matched: String(hint.label || address).slice(0, 200), lat: +hint.lat, lng: +hint.lng, zip: String(hint.zip || '').slice(0, 10), state: String(hint.state || '').slice(0, 20), via: 'pick' };
+  if (!g) try { g = await photonGeocode(address); } catch {}
+  return g;
 }
 
 app.post('/api/check', async (req, res) => {
   const address = String(req.body?.address || '').trim().slice(0, 200);
   if (address.length < 5) return res.status(400).json({ error: 'Please enter your street address.' });
   try {
-    const g = await geocode(address);
-    if (!g) return res.json({ found: false });
+    const g = await geocode(address, req.body?.hint);
+    if (!g) { const d = stats.days[today()]; if (d && !isOwner(req)) d.results.unplaced = (d.results.unplaced || 0) + 1; return res.json({ found: false }); }
     const { level, rows } = lookup(g.lat, g.lng);
     const providers = rows
       .sort((a, b) => b[1] - a[1])

@@ -436,7 +436,8 @@ let last = null;
 // Address suggestions (OpenStreetMap Photon), US only
 const sugg = $('sugg'), addrIn = $('addr'); let tmr, items = [], sel = -1;
 function closeS(){ sugg.hidden = true; addrIn.setAttribute('aria-expanded','false'); sel = -1; }
-function pick(i){ T('suggest_pick'); addrIn.value = items[i].full; closeS(); $('checkForm').requestSubmit(); }
+let picked = null;
+function pick(i){ T('suggest_pick'); addrIn.value = items[i].full; picked = { label: items[i].full, lat: items[i].lat, lng: items[i].lng, zip: items[i].zip, state: items[i].state }; closeS(); $('checkForm').requestSubmit(); }
 addrIn.addEventListener('focus', () => T('addr_focus', null, true));
 addrIn.addEventListener('input', () => {
   clearTimeout(tmr); const q = addrIn.value.trim();
@@ -446,8 +447,8 @@ addrIn.addEventListener('input', () => {
     try {
       const r = await fetch('https://photon.komoot.io/api/?limit=5&lang=en&layer=house&bbox=-170,18,-65,72&q=' + encodeURIComponent(q));
       const d = await r.json();
-      items = d.features.map(f => f.properties).filter(p => p.countrycode === 'US' && p.housenumber && p.street)
-        .map(p => ({ line1: p.housenumber + ' ' + p.street, line2: [p.city || p.town || p.village || p.county, p.state, p.postcode].filter(Boolean).join(', ') }))
+      items = d.features.map(f => ({ ...f.properties, _lng: f.geometry.coordinates[0], _lat: f.geometry.coordinates[1] })).filter(p => p.countrycode === 'US' && p.housenumber && p.street)
+        .map(p => ({ line1: p.housenumber + ' ' + p.street, line2: [p.city || p.town || p.village || p.county, p.state, p.postcode].filter(Boolean).join(', '), lat: p._lat, lng: p._lng, zip: p.postcode, state: p.state }))
         .map(x => ({ ...x, full: x.line1 + ', ' + x.line2 })).filter((x, i, a) => a.findIndex(y => y.full === x.full) === i);
       if (!items.length || addrIn.value.trim() !== q || document.activeElement !== addrIn || $('checkBtn').disabled) return closeS();
       sugg.innerHTML = '';
@@ -473,10 +474,14 @@ $('checkForm').addEventListener('submit', async e => {
   T('check_submit', { len: address.length, hasZip: /\b\d{5}\b/.test(address) });
   $('checkBtn').disabled = true; $('checkBtn').textContent = 'Checking…';
   try {
-    const r = await fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address, page: location.pathname, source }) });
+    const r = await fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address, page: location.pathname, source, hint: picked && picked.label === address ? picked : undefined }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    if (!d.found) { T('check_notfound', { hasZip: /\b\d{5}\b/.test(address) }); err.textContent = "We couldn't find that address. Add your city and ZIP, like \"412 Lakeside Ave, Mesa AZ 85201\"."; err.hidden = false; return; }
+    if (!d.found) {
+      T('check_notfound', { hasZip: /\b\d{5}\b/.test(address) });
+      if (!/\d/.test(address) || address.length < 10) { err.textContent = "Please include your house number, street and city or ZIP, like \"412 Lakeside Ave, Mesa AZ 85201\"."; err.hidden = false; return; }
+      d.found = true; d.matched = address; d.level = 'unplaced'; d.providers = []; d.zip = (address.match(/\b\d{5}\b/) || [''])[0]; d.state = '';
+    }
     last = { address, ...d };
     T('check_result', { level: d.level, n: d.providers.length, st: d.state });
     showResult(d);
@@ -493,7 +498,7 @@ function showResults(on) {
 }
 function showResult(d) {
   showResults(true); $('done').hidden = true; $('result').hidden = false;
-  $('resAddr').textContent = tc(d.matched);
+  $('resAddr').textContent = d.level === 'unplaced' ? d.matched : tc(d.matched);
   const n = d.providers.length, list = $('resList');
   list.innerHTML = '';
   d.providers.forEach(p => {
@@ -514,6 +519,11 @@ function showResult(d) {
     $('resSub').textContent = "Providers report fiber on your block but not at your exact address yet. That's often just a mapping gap, so we'll confirm your home directly.";
     $('resAsk').textContent = 'Confirm fiber at your home';
     last.status = 'Nearby - confirm';
+  } else if (d.level === 'unplaced') {
+    $('resHead').textContent = "Your address isn't on the public map yet";
+    $('resSub').textContent = "That's common for newer homes and some apartments. We can still check it by hand with every fiber network we work with and text you what we find.";
+    $('resAsk').textContent = 'Have us check by hand';
+    last.status = 'Address not on map - check by hand';
   } else {
     $('resHead').textContent = 'No fiber reported at this address yet';
     $('resSub').textContent = "The FCC map can lag new construction by months. We can check every network we work with by hand and text you what we find.";
