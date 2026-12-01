@@ -477,4 +477,4 @@ async function pingIndexNow() {
     console.log('IndexNow ping:', r.status);
   } catch (e) { console.log('IndexNow ping failed:', e.message); }
 }
-app.listen(PORT, () => { console.log('listening on ' + PORT); if (!PREVIEW && process.env.RAILWAY_ENVIRONMENT && (process.env.SITE_URL || '').includes('myfibercheck.com')) setTimeout(pingIndexNow, 60000); });
+app.listen(PORT, () => { console.log('listening on ' + PORT); if (!PREVIEW && process.env.RAILWAY_ENVIRONMENT && (process.env.SITE_URL || '').includes('myfibercheck.com')) setTimeout(pingIndexNow, 300000); });
