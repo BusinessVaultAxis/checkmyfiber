@@ -548,6 +548,12 @@ function showResult(d) {
   $('smsBtn').href = 'sms:+19177206053?&body=' + encodeURIComponent('Hi, can you check fiber options at ' + $('resAddr').textContent + '?');
   $('leadBtn').textContent = n ? 'Get my confirmed options' : (d.level === 'none' ? 'Check by hand & notify me' : 'Check my address by hand');
 }
+// In-page links (How it works, Networks, FAQ) leave the results view first so the section is visible
+document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+  const id = a.getAttribute('href').slice(1); if (!id || id === 'addr' || !document.body.classList.contains('has-results')) return;
+  const el = document.getElementById(id); if (!el) return;
+  e.preventDefault(); showResults(false); requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth' }));
+}));
 $('changeAddr').addEventListener('click', () => { T('change_addr'); showResults(false); setTimeout(() => { addrIn.focus(); addrIn.select(); }, 50); });
 
 $('leadForm').addEventListener('submit', async e => {
