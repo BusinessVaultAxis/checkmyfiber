@@ -451,11 +451,15 @@ ${owner ? '<span class="ok">✓ This device is excluded from the stats</span>' :
 </main>`);
 });
 
+const INDEXNOW_KEY = 'd7bf88932d967e4ca55c59dfa98b994d';
+app.get(`/${INDEXNOW_KEY}.txt`, (req, res) => res.type('text/plain').send(INDEXNOW_KEY));
 app.get('/robots.txt', (req, res) => PREVIEW ? res.type('text/plain').send('User-agent: *\nDisallow: /\n') : res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /stats\nSitemap: ${origin(req)}/sitemap.xml\n`));
-app.get('/sitemap.xml', (req, res) => {
-  const o = origin(req), d = '2026-11-19';
-  const urls = [`${o}/`, `${o}/about`, ...[...byState.keys()].filter(st => STATES[st]).map(st => `${o}/fiber-internet/${st.toLowerCase()}`),
+// Sitemap: lastmod = when this version of the site was deployed
+const DEPLOYED = new Date().toISOString().slice(0, 10);
+const sitemapUrls = o => [`${o}/`, `${o}/about`, ...[...byState.keys()].filter(st => STATES[st]).map(st => `${o}/fiber-internet/${st.toLowerCase()}`),
     ...cities.filter(c => c.homes >= INDEX_MIN && STATES[c.st]).map(c => `${o}/fiber-internet/${c.st.toLowerCase()}/${c.slug}`)];
+app.get('/sitemap.xml', (req, res) => {
+  const o = origin(req), d = DEPLOYED, urls = sitemapUrls(o);
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${u}</loc><lastmod>${d}</lastmod></url>`).join('\n')}\n</urlset>`);
 });
 
@@ -464,4 +468,13 @@ app.use((req, res) => res.status(404).send(render(req, {
   title: 'Page not found | MyFiberCheck', desc: 'Check fiber availability at your address.', noindex: true, noCount: true,
   h1: "That page doesn't exist, but your fiber check does.", lede: 'Enter your address to see which fiber providers report service on your block.',
 })));
-app.listen(PORT, () => console.log('listening on ' + PORT));
+// IndexNow: tells Bing (and other IndexNow search engines) about updated pages after each production deploy. Free, no account needed.
+async function pingIndexNow() {
+  const host = 'myfibercheck.com', o = 'https://' + host;
+  try {
+    const r = await fetch('https://api.indexnow.org/indexnow', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ host, key: INDEXNOW_KEY, keyLocation: `${o}/${INDEXNOW_KEY}.txt`, urlList: sitemapUrls(o).slice(0, 10000) }), signal: AbortSignal.timeout(20000) });
+    console.log('IndexNow ping:', r.status);
+  } catch (e) { console.log('IndexNow ping failed:', e.message); }
+}
+app.listen(PORT, () => { console.log('listening on ' + PORT); if (!PREVIEW && process.env.RAILWAY_ENVIRONMENT && (process.env.SITE_URL || '').includes('myfibercheck.com')) setTimeout(pingIndexNow, 60000); });
