@@ -201,6 +201,7 @@ body.has-results .hero,body.has-results .nets,body.has-results .city,body.has-re
 .ptag.near{background:#FFF4E5;color:#7A3E00}
 .pspeed b small{font-size:13px;font-weight:600;color:var(--muted);margin-left:1px}
 .pnote{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.pspeed .pgig{display:block;font-size:14px;font-weight:700;color:var(--teal-d);margin:3px 0 1px}
 .pperk{display:inline-block;margin:6px 0 0 6px;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:5px;background:#EEF2FF;color:#3730A3}
 .pfoot{margin:-16px 0 24px;font-size:12.5px;color:var(--muted)}
 .rnext{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 24px}
@@ -511,17 +512,17 @@ $('checkForm').addEventListener('submit', async e => {
 
 // Public starting prices (provider sites and published offers, checked Dec 1, 2026). Usually with AutoPay; vary by address. Update as offers change.
 const PRICE = {
-  'AT&T': { from: 55 },
-  'Verizon': { from: 49.99, perk: '3-year price guarantee' },
-  'Frontier': { from: 44.99 },
-  'Quantum': { from: 50, perk: 'No annual contract' },
-  'Brightspeed': { from: 49 },
-  'Kinetic': { from: 39.99 },
-  'Fidium': { from: 50 },
-  'Bluepeak': { from: 40, perk: '50% off 1 Gig+ for 6 months (ends 12/30)' },
-  'Ting': { from: 89, perk: 'No promo price hikes' },
-  'Ripple': { from: 40 },
-  'Wire3': { from: 60 },
+  'AT&T': { from: 55, gig: 80 },
+  'Verizon': { from: 49.99, gig: 89.99, perk: '3-year price guarantee' },
+  'Frontier': { from: 44.99, gig: 64.99 },
+  'Quantum': { from: 50, gig: 50, perk: 'No annual contract' },
+  'Brightspeed': { from: 49, gig: 79 },
+  'Kinetic': { from: 39.99, gig: 59.99 },
+  'Fidium': { from: 50, gig: 50 },
+  'Bluepeak': { from: 40, gig: 55, perk: '50% off 1 Gig+ for 6 months (ends 12/30)' },
+  'Ting': { from: 89, gig: 89, perk: 'No promo price hikes' },
+  'Ripple': { from: 40, gig: 55 },
+  'Wire3': { from: 60, gig: 60 },
 };
 const priceFor = n => { for (const k in PRICE) if (n.startsWith(k)) return PRICE[k]; return null; };
 const money = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2));
@@ -544,7 +545,11 @@ function showResult(d) {
     li.querySelector('.pname').textContent = p.name;
     const pr = priceFor(p.name), ps = li.querySelector('.pspeed');
     ps.innerHTML = pr ? `<span>Plans from</span><b>${money(pr.from)}<small>/mo*</small></b><span class="pnote"></span>` : `<span>Speeds up to</span><b></b>`;
-    if (pr) ps.querySelector('.pnote').textContent = 'Up to ' + fmt(p.down); else ps.querySelector('b').textContent = fmt(p.down);
+    if (pr) {
+      const gig = pr.gig && p.down >= 900;
+      if (gig && pr.gig === pr.from) { ps.querySelector('span').textContent = '1 Gig from'; ps.querySelector('.pnote').textContent = 'Up to ' + fmt(p.down); }
+      else ps.querySelector('.pnote').innerHTML = (gig ? '<span class="pgig">1 Gig: ' + money(pr.gig) + '/mo</span>' : '') + 'Up to ' + fmt(p.down);
+    } else ps.querySelector('b').textContent = fmt(p.down);
     if (pr && pr.perk) { const t = document.createElement('span'); t.className = 'pperk'; t.textContent = pr.perk; li.children[1].appendChild(t); }
     if (pr) list.dataset.priced = '1';
     list.appendChild(li);
