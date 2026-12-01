@@ -199,6 +199,10 @@ body.has-results .hero,body.has-results .nets,body.has-results .city,body.has-re
 .pspeed{text-align:right}.pspeed b{display:block;font-family:var(--h);font-size:20px;color:var(--ink)}.pspeed span{font-size:13px;color:var(--muted)}
 .ptag{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:5px;background:var(--mint);color:#08534F}
 .ptag.near{background:#FFF4E5;color:#7A3E00}
+.pspeed b small{font-size:13px;font-weight:600;color:var(--muted);margin-left:1px}
+.pnote{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.pperk{display:inline-block;margin:6px 0 0 6px;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:5px;background:#EEF2FF;color:#3730A3}
+.pfoot{margin:-16px 0 24px;font-size:12.5px;color:var(--muted)}
 .rnext{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 24px}
 .rnext h2{font-size:17px;margin:0 0 12px}
 .rnext ol{margin:0;padding-left:20px;color:var(--body);font-size:15.5px;line-height:1.7}
@@ -271,6 +275,7 @@ body.has-results .sticky{display:none !important}
  .rgrid{grid-template-columns:1fr;gap:20px}
  .rhead{font-size:26px}.rsub{font-size:15.5px;margin-bottom:18px}
  .pcard{grid-template-columns:1fr auto;gap:10px 14px;padding:16px}
+ .pperk{margin-left:0;margin-right:6px}
  .plogo{grid-column:1/-1;height:32px}.plogo img{max-height:28px}
  .rside{position:static}
  .lcard{padding:20px 18px}
@@ -336,6 +341,7 @@ body.has-results .sticky{display:none !important}
 <div id="resBox"><h1 class="rhead" id="resHead"></h1></div>
 <p class="rsub" id="resSub"></p>
 <ul class="pcards" id="resList"></ul>
+<p class="pfoot" id="pfoot" hidden>*Starting prices from each provider&#39;s public offers, usually with AutoPay. Plans, prices and promotions vary by address; our team confirms yours before you sign up.</p>
 <div class="rnext"><h2>What happens next</h2><ol><li><b>We confirm your exact address</b> with each provider.</li><li><b>You get a text</b> with the plans and prices actually available.</li><li><b>You decide.</b> If you pick one, we help schedule the install. No obligation.</li></ol></div>
 <p class="rsrc">Results use coverage providers report to the <a href="https://broadbandmap.fcc.gov" target="_blank" rel="noopener">FCC National Broadband Map</a> (<span class="asof"></span>). Availability is confirmed before any order.</p>
 </div>
@@ -503,6 +509,22 @@ $('checkForm').addEventListener('submit', async e => {
   finally { $('checkBtn').disabled = false; $('checkBtn').innerHTML = 'Check availability <span aria-hidden="true" class="arr">→</span>'; }
 });
 
+// Public starting prices (provider sites and published offers, checked Dec 1, 2026). Usually with AutoPay; vary by address. Update as offers change.
+const PRICE = {
+  'AT&T': { from: 55 },
+  'Verizon': { from: 49.99, perk: '3-year price guarantee' },
+  'Frontier': { from: 44.99 },
+  'Quantum': { from: 50, perk: 'No annual contract' },
+  'Brightspeed': { from: 49 },
+  'Kinetic': { from: 39.99 },
+  'Fidium': { from: 50 },
+  'Bluepeak': { from: 40, perk: '50% off 1 Gig+ for 6 months (ends 12/30)' },
+  'Ting': { from: 89, perk: 'No promo price hikes' },
+  'Ripple': { from: 40 },
+  'Wire3': { from: 60 },
+};
+const priceFor = n => { for (const k in PRICE) if (n.startsWith(k)) return PRICE[k]; return null; };
+const money = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2));
 const LOGO = {'AT&T':'att.png','Verizon':'verizon.svg','Frontier':'frontier.svg','Quantum':'quantum.svg','Brightspeed':'brightspeed.png','Fidium':'fidium.svg','Point Broadband':'pointbroadband.png','Bluepeak':'bluepeak.svg','Ripple':'ripple.svg','Kinetic':'kinetic.svg','Ting':'ting.svg','Wire3':'wire3.png'};
 const logoFor = n => { for (const k in LOGO) if (n.startsWith(k)) return '/logos/' + LOGO[k]; return null; };
 const tc = a => a.toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/\b(Nw|Ne|Sw|Se|Us|Po)\b/g, m => m.toUpperCase()).replace(/, ([A-Za-z]{2}), (\d{5})/, (m, st, z) => ', ' + st.toUpperCase() + ' ' + z);
@@ -514,15 +536,20 @@ function showResult(d) {
   showResults(true); $('done').hidden = true; $('result').hidden = false;
   $('resAddr').textContent = d.level === 'unplaced' ? d.matched : tc(d.matched);
   const n = d.providers.length, list = $('resList');
-  list.innerHTML = '';
+  list.innerHTML = ''; delete list.dataset.priced;
   d.providers.forEach(p => {
     const li = document.createElement('li'); li.className = 'pcard';
     const lg = logoFor(p.name);
-    li.innerHTML = `<div class="plogo">${lg ? `<img src="${lg}" alt=""${/quantum|brightspeed/.test(lg) ? ' class="dk"' : ''}>` : ''}</div><div><div class="pname"></div><div class="pmeta">Fiber internet</div><span class="ptag${d.level === 'nearby' ? ' near' : ''}">${d.level === 'nearby' ? 'Reported nearby' : 'Reported at your address'}</span></div><div class="pspeed"><span>Speeds up to</span><b></b></div>`;
-    li.querySelector('.pname').textContent = p.name; li.querySelector('.pspeed b').textContent = fmt(p.down);
+    li.innerHTML = `<div class="plogo">${lg ? `<img src="${lg}" alt=""${/quantum|brightspeed/.test(lg) ? ' class="dk"' : ''}>` : ''}</div><div><div class="pname"></div><div class="pmeta">Fiber internet</div><span class="ptag${d.level === 'nearby' ? ' near' : ''}">${d.level === 'nearby' ? 'Reported nearby' : 'Reported at your address'}</span></div><div class="pspeed"></div>`;
+    li.querySelector('.pname').textContent = p.name;
+    const pr = priceFor(p.name), ps = li.querySelector('.pspeed');
+    ps.innerHTML = pr ? `<span>Plans from</span><b>${money(pr.from)}<small>/mo*</small></b><span class="pnote"></span>` : `<span>Speeds up to</span><b></b>`;
+    if (pr) ps.querySelector('.pnote').textContent = 'Up to ' + fmt(p.down); else ps.querySelector('b').textContent = fmt(p.down);
+    if (pr && pr.perk) { const t = document.createElement('span'); t.className = 'pperk'; t.textContent = pr.perk; li.children[1].appendChild(t); }
+    if (pr) list.dataset.priced = '1';
     list.appendChild(li);
   });
-  list.hidden = !n;
+  list.hidden = !n; $('pfoot').hidden = !list.dataset.priced;
   if (d.level === 'exact') {
     $('resHead').textContent = n === 1 ? `${d.providers[0].name} reports fiber at your address` : `${n} fiber providers report service at your address`;
     $('resSub').textContent = 'This is a preliminary result from FCC data. We confirm your exact address with the provider before you sign up.';
