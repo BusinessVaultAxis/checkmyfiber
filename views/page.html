@@ -215,6 +215,12 @@ body.has-results .hero,body.has-results .nets,body.has-results .city,body.has-re
 .lsub{margin:0 0 14px;font-size:14.5px;color:var(--body)}
 .lcard .lfield{margin-bottom:10px}.lcard .lfield input{height:48px}.lcard .consent{font-size:12px;margin-bottom:12px}
 .opt{font-weight:400;color:var(--muted)}
+.ferr{margin:6px 0 0;color:#B3261E;font-size:13.5px;font-weight:600}
+.consent.bad{outline:2px solid #B3261E;outline-offset:4px;border-radius:6px;background:#FDECEA}
+.consent+.ferr{margin:-4px 0 12px}
+.lfield input.ok{border-color:#0E7C7B;background:#F3FBF9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%230E7C7B' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-11'/%3E%3C/svg%3E") no-repeat right 14px center}
+.lfield input.badin{border-color:#B3261E}
+.ralt{margin:0 0 20px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px;color:var(--body)}.ralt b{color:var(--ink)}
 .lnote{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;font-size:13px;color:var(--muted)}
 .lor{display:flex;align-items:center;gap:12px;margin:16px 0 12px;color:var(--muted);font-size:13px}.lor::before,.lor::after{content:"";flex:1;height:1px;background:var(--line)}
 .smsbtn{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;margin-top:10px;border:1.5px solid var(--btn);border-radius:8px;background:#fff;color:var(--teal-d);font-family:var(--h);font-weight:600;font-size:16px;text-decoration:none}.smsbtn:hover{background:var(--mint);color:var(--teal-d)}
@@ -280,6 +286,7 @@ body.has-results .sticky{display:none !important}
  .rside{position:static}
  .lcard{padding:20px 18px}
  .rmain .rnext{display:none}
+ .rmain{display:contents}.rside{order:1}#pfoot,.rsrc{order:2;margin-top:0}
 }
 
 .mcall{display:none}
@@ -341,6 +348,7 @@ body.has-results .sticky{display:none !important}
 <div id="resBox"><h1 class="rhead" id="resHead"></h1></div>
 <p class="rsub" id="resSub"></p>
 <ul class="pcards" id="resList"></ul>
+<p class="ralt" id="ralt" hidden><b>No fiber confirmed yet? You may still have faster options.</b> We'll also check other home internet available at your address, like 5G home internet, and text you what we find.</p>
 <p class="pfoot" id="pfoot" hidden>*Starting prices from each provider&#39;s public offers, usually with AutoPay. Plans, prices and promotions vary by address; our team confirms yours before you sign up.</p>
 <div class="rnext"><h2>What happens next</h2><ol><li><b>We confirm your exact address</b> with each provider.</li><li><b>You get a text</b> with the plans and prices actually available.</li><li><b>You decide.</b> If you pick one, we help schedule the install. No obligation.</li></ol></div>
 <p class="rsrc">Results use coverage providers report to the <a href="https://broadbandmap.fcc.gov" target="_blank" rel="noopener">FCC National Broadband Map</a> (<span class="asof"></span>). Availability is confirmed before any order.</p>
@@ -349,10 +357,11 @@ body.has-results .sticky{display:none !important}
 <form id="leadForm" class="lcard" novalidate>
 <h2 id="resAsk">Get your confirmed plans</h2>
 <p class="lsub" id="lsub">We'll check your exact address with each provider and text you the real plans and prices.</p>
-<div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
-<div class="lfield"><label for="name">First name <span class="opt">(optional)</span></label><input id="name" autocomplete="given-name"></div>
+<div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 555-5555" required><p class="ferr" id="phoneErr" hidden>Please add a 10-digit mobile number.</p></div>
+<input type="hidden" id="name" value="">
 <input class="hp" tabindex="-1" autocomplete="off" name="website" id="website" aria-hidden="true">
-<label class="consent"><input type="checkbox" id="consent"><span>I agree that MyFiberCheck (operated by Quota) may call or text me at this number about internet service, including by automated means. Consent isn't required to buy anything. Msg &amp; data rates may apply. Reply STOP to opt out. See our <a href="/privacy">Privacy Policy</a>.</span></label>
+<label class="consent" id="consentBox"><input type="checkbox" id="consent"><span>I agree that MyFiberCheck (operated by Quota) may call or text me at this number about internet service, including by automated means. Consent isn't required to buy anything. Msg &amp; data rates may apply. Reply STOP to opt out. See our <a href="/privacy">Privacy Policy</a>.</span></label>
+<p class="ferr" id="consentErr" hidden>Check this box so we can text you your options.</p>
 <button type="submit" class="cta full" id="leadBtn">Get my confirmed options</button>
 <p class="err" id="leadErr" role="alert" hidden></p>
 <a class="smsbtn" id="smsBtn" href="sms:+19177206053"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Text us instead</a>
@@ -572,7 +581,9 @@ function showResult(d) {
   }
   $('lsub').textContent = n ? "We'll check your exact address with the provider" + (n > 1 ? 's' : '') + " and text you the real plans and prices." : (d.level === 'none' ? "We'll check every network we work with by hand, and text you if fiber becomes available at your address." : "We'll check with each fiber network we work with and text you what's available.");
   $('smsBtn').href = 'sms:+19177206053?&body=' + encodeURIComponent('Hi, can you check fiber options at ' + $('resAddr').textContent + '?');
-  $('leadBtn').textContent = n ? 'Get my confirmed options' : (d.level === 'none' ? 'Check by hand & notify me' : 'Check my address by hand');
+  $('leadBtn').textContent = n === 1 ? 'Get my ' + d.providers[0].name + ' options' : n ? 'Get my confirmed options' : 'Check my options';
+  $('ralt').hidden = !!n;
+  if (!n) $('lsub').textContent = "We'll check every fiber network we work with plus other fast home internet at your address, and text you what's available.";
 }
 // In-page links (How it works, Networks, FAQ) leave the results view first so the section is visible
 document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
@@ -589,8 +600,11 @@ $('leadForm').addEventListener('submit', async e => {
     address: last.address, matched: last.matched, zip: last.zip, state: last.state, status: last.status,
     providers: last.providers.map(p => p.name + ' (' + fmt(p.down) + ')').join(', '), source, page: location.pathname };
   T('lead_submit');
-  if (body.phone.replace(/\D/g, '').length < 10) { T('lead_invalid', { why: 'phone' }); err.textContent = 'Please add a 10-digit mobile number.'; err.hidden = false; return; }
-  if (!body.consent) { T('lead_invalid', { why: 'consent' }); err.textContent = 'Please check the box so we can text you your options.'; err.hidden = false; return; }
+  const badPhone = body.phone.replace(/\D/g, '').length < 10;
+  $('phoneErr').hidden = !badPhone; $('phone').classList.toggle('badin', badPhone);
+  $('consentErr').hidden = body.consent; $('consentBox').classList.toggle('bad', !body.consent);
+  if (badPhone) { T('lead_invalid', { why: 'phone' }); $('phone').focus(); return; }
+  if (!body.consent) { T('lead_invalid', { why: 'consent' }); $('consentBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   $('leadBtn').disabled = true;
   try {
     const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -603,8 +617,12 @@ $('leadForm').addEventListener('submit', async e => {
   finally { $('leadBtn').disabled = false; }
 });
 
-['name','phone'].forEach(id => $(id).addEventListener('focus', () => T(id + '_focus', null, true)));
-$('consent').addEventListener('change', e => { if (e.target.checked) T('consent_on', null, true); });
+['phone'].forEach(id => $(id).addEventListener('focus', () => T(id + '_focus', null, true)));
+$('consent').addEventListener('change', e => { if (e.target.checked) { T('consent_on', null, true); $('consentErr').hidden = true; $('consentBox').classList.remove('bad'); } });
+// inline phone check: confirm when complete, flag only after they leave the field
+const phoneOk = () => $('phone').value.replace(/\D/g, '').length >= 10;
+$('phone').addEventListener('input', () => { const ok = phoneOk(); $('phone').classList.toggle('ok', ok); if (ok) { $('phone').classList.remove('badin'); $('phoneErr').hidden = true; } });
+$('phone').addEventListener('blur', () => { const v = $('phone').value.replace(/\D/g, ''); if (v && v.length < 10) { $('phone').classList.add('badin'); $('phoneErr').hidden = false; } });
 
 // sticky CTA on mobile once the form scrolls away
 const stick = $('sticky');
