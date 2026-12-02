@@ -413,11 +413,9 @@ app.get('/stats', (req, res) => {
   const R = String(req.query.r || ''), DAY = /^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : '';
   const rng = DAY ? { days: [DAY], name: DAY } : R === 'today' ? { days: back(1), name: 'Today' } : R === 'yesterday' ? { days: [back(2)[1]], name: 'Yesterday' } : R === '30' ? { days: back(30), name: 'Last 30 days' } : R === 'all' ? { days: null, name: 'All time' } : { days: back(7), name: 'Last 7 days' };
   const inRange = x => !rng.days || rng.days.includes(dk(x.start));
-  // own tests + crawler bursts never count
+  // only the owner's own confirmed tests are removed
   const excl = new Set(stats.excluded || []);
-  const lin = stats.sessions.filter(x => x.os === 'Linux' && x.device === 'desktop' && x.secs < 5);
-  const burst = x => x.os === 'Linux' && x.device === 'desktop' && x.secs < 5 && lin.filter(y => Math.abs(y.start - x.start) < 6e5).length >= 3;
-  const valid = x => !excl.has(x.id) && x.source !== 'test' && !burst(x);
+  const valid = x => !excl.has(x.id) && x.source !== 'test';
   const all = stats.sessions.filter(valid);
   const ss = all.filter(inRange);
   const evHas = (x, k) => x.ev.some(([, n]) => n.split(':')[0] === k);
