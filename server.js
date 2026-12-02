@@ -246,7 +246,7 @@ app.post('/api/e', express.text({ type: '*/*', limit: '4kb' }), (req, res) => {
       loc: [req.get('cf-ipcity'), req.get('cf-region-code') || req.get('cf-region'), req.get('cf-ipcountry')].filter(Boolean).join(', '),
       ev: [], secs: 0, scroll: 0 };
     stats.sessions.unshift(x); sessIdx.set(id, x);
-    if (stats.sessions.length > 600) sessIdx.delete(stats.sessions.pop().id);
+    if (stats.sessions.length > 5000) sessIdx.delete(stats.sessions.pop().id);
     bump('views', page, x.source, req);
   } else if (e === 'view' && !x.pages.includes(page)) { x.pages.push(page); bump('views', page, x.source, req); }
   x.last = now;
@@ -393,6 +393,7 @@ app.get('/stats', (req, res) => {
   if (!process.env.STATS_KEY || req.query.key !== process.env.STATS_KEY) return res.status(404).send('Not found');
   // opening this page marks the device as yours so your own visits stop counting
   res.cookie('mfc_owner', '1', { maxAge: 365 * 864e5, httpOnly: true, sameSite: 'lax', secure: true });
+  if (req.query.exclude) { stats.excluded = [...new Set([...(stats.excluded || []), ...String(req.query.exclude).split(',').map(v => v.trim()).filter(Boolean)])]; dirty = true; return res.redirect('/stats?key=' + encodeURIComponent(req.query.key)); }
   if (req.query.export === '1') return res.json({ days: stats.days, sessions: stats.sessions, excluded: stats.excluded || [] });
   const days = Object.keys(stats.days).sort().reverse().slice(0, 30);
   const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
@@ -406,8 +407,19 @@ app.get('/stats', (req, res) => {
   const label = { views: 'Visited', checks: 'Checked an address', leads: 'Became a lead' };
 
   // ----- funnel + journeys -----
-  const since = Date.now() - 30 * 864e5;
-  const ss = stats.sessions.filter(x => x.start >= since);
+  // ----- date range (Eastern days) -----
+  const dk = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const back = n => Array.from({ length: n }, (_, i) => dk(Date.now() - i * 864e5));
+  const R = String(req.query.r || ''), DAY = /^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : '';
+  const rng = DAY ? { days: [DAY], name: DAY } : R === 'today' ? { days: back(1), name: 'Today' } : R === 'yesterday' ? { days: [back(2)[1]], name: 'Yesterday' } : R === '30' ? { days: back(30), name: 'Last 30 days' } : R === 'all' ? { days: null, name: 'All time' } : { days: back(7), name: 'Last 7 days' };
+  const inRange = x => !rng.days || rng.days.includes(dk(x.start));
+  // own tests + crawler bursts never count
+  const excl = new Set(stats.excluded || []);
+  const lin = stats.sessions.filter(x => x.os === 'Linux' && x.device === 'desktop' && x.secs < 5);
+  const burst = x => x.os === 'Linux' && x.device === 'desktop' && x.secs < 5 && lin.filter(y => Math.abs(y.start - x.start) < 6e5).length >= 3;
+  const valid = x => !excl.has(x.id) && x.source !== 'test' && !burst(x);
+  const all = stats.sessions.filter(valid);
+  const ss = all.filter(inRange);
   const evHas = (x, k) => x.ev.some(([, n]) => n.split(':')[0] === k);
   const reached = (x, k) => { if (k === 'view') return true; const i = STEPS.findIndex(s => s[0] === k); return STEPS.slice(i).some(([kk]) => evHas(x, kk)) || (k === 'engaged' && x.ev.length > 0); };
   const human = x => !x.auto && (x.ev.length > 0 || x.secs >= 5);
@@ -419,7 +431,7 @@ app.get('/stats', (req, res) => {
   const furthest = x => { let f = 'Landed on the site'; for (const [k, l] of STEPS) if (reached(x, k)) f = l; return f; };
   const dur = s => s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's';
   const tzName = tz => ({ 'America/New_York': 'Eastern', 'America/Detroit': 'Eastern', 'America/Chicago': 'Central', 'America/Denver': 'Mountain', 'America/Boise': 'Mountain', 'America/Phoenix': 'Arizona', 'America/Los_Angeles': 'Pacific', 'America/Anchorage': 'Alaska', 'Pacific/Honolulu': 'Hawaii' }[tz] || tz || '?');
-  const journeys = stats.sessions.slice(0, 50).map(x => `<tr class="${x.ev.some(([, n]) => n === 'lead_ok') ? 'lead' : ''}">
+  const journeys = ss.slice(0, 50).map(x => `<tr class="${x.ev.some(([, n]) => n === 'lead_ok') ? 'lead' : ''}">
 <td>${fmtT(x.start)}</td><td>${human(x) ? '<span class="h">Person</span>' : x.auto ? '<span class="b">Automated</span>' : '<span class="u">Unconfirmed</span>'}</td>
 <td>${esc(x.pages.join(' → '))}</td><td>${esc(x.utm && x.utm.c ? x.source + ' / ' + x.utm.c : x.source)}${x.refHost && x.refHost !== x.source ? `<br><small>${esc(x.refHost)}</small>` : ''}</td>
 <td>${esc(x.loc || tzName(x.tz))}<br><small>${esc(x.lang)}</small></td><td>${x.device} · ${esc(x.br)} · ${esc(x.os)}<br><small>${esc(x.scr)}${x.newVisit ? ' · new' : ' · returning'}</small></td>
@@ -431,18 +443,18 @@ app.get('/stats', (req, res) => {
   const owner = isOwner(req);
   const sumMap = key => { const m = {}; for (const d of days) for (const [k, v] of Object.entries(stats.days[d][key] || {})) m[k] = (m[k] || 0) + v; return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 25); };
   res.send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>MyFiberCheck stats</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;margin:0;color:#0B1B2B;background:#F5F7FA}main{max-width:980px;margin:0 auto;padding:24px 18px 60px}h1{margin:0;font-size:26px}h2{margin:30px 0 10px;font-size:17px}.note{color:#4A5D70;font-size:14px;margin:4px 0 0}.ok{display:inline-block;margin-top:10px;background:#E7F6EE;color:#0E5E36;font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px}.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.tile{background:#fff;border:1px solid #E3E8EF;border-radius:14px;padding:16px;font-size:13px;color:#4A5D70}.tile b{display:block;font-size:30px;color:#0B1B2B;line-height:1.1;margin-bottom:4px}.tile span{display:block;margin-top:4px;font-size:12px}table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #E3E8EF;border-radius:12px;overflow:hidden;font-size:14px}td,th{text-align:left;padding:9px 12px;border-bottom:1px solid #EEF1F5}th{font-size:12px;text-transform:uppercase;color:#4A5D70;background:#FAFBFC}tr:last-child td{border-bottom:0}.warn td{background:#FDECEA}.h{color:#0E5E36;font-weight:700}.u{color:#7A5B00}.b{color:#B3261E}small{color:#4A5D70}.j td{vertical-align:top;font-size:13px}.lead td{background:#E7F6EE;font-weight:600}@media(max-width:700px){.tiles{grid-template-columns:repeat(2,1fr)}}</style>
+<style>body{font-family:system-ui,-apple-system,sans-serif;margin:0;color:#0B1B2B;background:#F5F7FA}main{max-width:980px;margin:0 auto;padding:24px 18px 60px}h1{margin:0;font-size:26px}h2{margin:30px 0 10px;font-size:17px}.note{color:#4A5D70;font-size:14px;margin:4px 0 0}.ok{display:inline-block;margin-top:10px;background:#E7F6EE;color:#0E5E36;font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px}.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.tile{background:#fff;border:1px solid #E3E8EF;border-radius:14px;padding:16px;font-size:13px;color:#4A5D70}.tile b{display:block;font-size:30px;color:#0B1B2B;line-height:1.1;margin-bottom:4px}.tile span{display:block;margin-top:4px;font-size:12px}table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #E3E8EF;border-radius:12px;overflow:hidden;font-size:14px}td,th{text-align:left;padding:9px 12px;border-bottom:1px solid #EEF1F5}th{font-size:12px;text-transform:uppercase;color:#4A5D70;background:#FAFBFC}tr:last-child td{border-bottom:0}.warn td{background:#FDECEA}.h{color:#0E5E36;font-weight:700}.u{color:#7A5B00}.b{color:#B3261E}small{color:#4A5D70}.j td{vertical-align:top;font-size:13px}.lead td{background:#E7F6EE;font-weight:600}.rng{margin:18px 0 0;display:flex;gap:8px;flex-wrap:wrap}.rng a{padding:7px 14px;border-radius:999px;background:#fff;border:1px solid #E3E8EF;color:#0B1B2B;text-decoration:none;font-size:14px;font-weight:600}.rng a.on{background:#0B1B2B;color:#fff}@media(max-width:700px){.tiles{grid-template-columns:repeat(2,1fr)}}</style>
 <main><h1>MyFiberCheck stats</h1><p class="note">Only real people are counted: browsers that load the page. Bots, crawlers and your own devices are excluded. Times are Eastern.</p>
 ${owner ? '<span class="ok">✓ This device is excluded from the stats</span>' : '<span class="ok">✓ This device is now excluded (refresh to confirm)</span>'}
-<h2>Today</h2><div class="tiles">${tile(U(td), 'Real visitors', `${td.mobile || 0} on phones`)}${tile(td.checks, 'Address checks', pct(td.checks, U(td)) + ' of visitors')}${tile(td.leads, 'Leads', pct(td.leads, td.checks) + ' of checks')}${tile(pct(td.leads, U(td)), 'Visitor → lead')}</div>
-<h2>Last 30 days</h2><div class="tiles">${tile(tot.u, 'Real visitors')}${tile(tot.c, 'Address checks')}${tile(tot.l, 'Leads')}${tile(pct(tot.l, tot.u), 'Visitor → lead')}</div>
-<h2>Where people drop off (last 30 days, real people only)</h2><p class="note" style="margin-bottom:10px">Each step counts people who got at least that far. Red rows lose half or more of the people from the step before; that's what to fix first.</p><table><tr><th>Step</th><th>People</th><th>Of all visitors</th><th>Lost from previous step</th></tr>${funnel}</table>
+<p class="rng">${[['today','Today'],['yesterday','Yesterday'],['7','7 days'],['30','30 days'],['all','All time']].map(([k, l]) => `<a href="?key=${encodeURIComponent(req.query.key)}&r=${k}"${!DAY && (R || '7') === k ? ' class="on"' : ''}>${l}</a>`).join('')}</p>
+<h2>${esc(rng.name)}</h2><div class="tiles">${(() => { const p = hs.length, m = hs.filter(x => x.device === 'mobile').length, c = hs.filter(x => reached(x, 'check_submit')).length, l = hs.filter(x => reached(x, 'lead_ok')).length; return tile(p, 'Real visitors', `${m} on phones`) + tile(c, 'Address checks', pct(c, p) + ' of visitors') + tile(l, 'Leads', pct(l, c) + ' of checks') + tile(pct(l, p), 'Visitor → lead'); })()}</div>
+<h2>Where people drop off (${esc(rng.name)}, real people only)</h2><p class="note" style="margin-bottom:10px">Each step counts people who got at least that far. Red rows lose half or more of the people from the step before; that's what to fix first.</p><table><tr><th>Step</th><th>People</th><th>Of all visitors</th><th>Lost from previous step</th></tr>${funnel}</table>
 <h2>Problems people hit</h2><table><tr><th>What went wrong</th><th>Times</th></tr>${issues || '<tr><td colspan="2">None yet</td></tr>'}</table>
-<h2>Visitor journeys (latest 50)</h2><p class="note" style="margin-bottom:10px"><b>Person</b> = scrolled, clicked or stayed 5+ seconds. <b>Unconfirmed</b> = loaded the page but never interacted (often a link preview or scanner). <b>Automated</b> = the browser reported itself as automated. Location is the visitor's time zone unless Cloudflare location headers are on.</p><div style="overflow-x:auto"><table class="j"><tr><th>When</th><th>Who</th><th>Pages</th><th>Came from</th><th>Where</th><th>Device</th><th>Time</th><th>Got as far as</th><th>Step by step</th></tr>${journeys || '<tr><td colspan="9">No visitors yet.</td></tr>'}</table></div>
-<h2>Sources (real people, 30 days)</h2><table><tr><th>Source</th><th>People</th><th>Checked</th><th>Leads</th><th>Visitor → lead</th><th>Avg time</th></tr>${srcRows || '<tr><td colspan="6">–</td></tr>'}</table>
-<h2>Devices and apps (real people, 30 days)</h2><table><tr><th>Device · browser</th><th>People</th><th>Checked</th><th>Leads</th></tr>${devRows || '<tr><td colspan="4">–</td></tr>'}</table>
+<h2>Visitor journeys (${esc(rng.name)}, latest 50)</h2><p class="note" style="margin-bottom:10px"><b>Person</b> = scrolled, clicked or stayed 5+ seconds. <b>Unconfirmed</b> = loaded the page but never interacted (often a link preview or scanner). <b>Automated</b> = the browser reported itself as automated. Location is the visitor's time zone unless Cloudflare location headers are on.</p><div style="overflow-x:auto"><table class="j"><tr><th>When</th><th>Who</th><th>Pages</th><th>Came from</th><th>Where</th><th>Device</th><th>Time</th><th>Got as far as</th><th>Step by step</th></tr>${journeys || '<tr><td colspan="9">No visitors yet.</td></tr>'}</table></div>
+<h2>Sources (real people, ${esc(rng.name)})</h2><table><tr><th>Source</th><th>People</th><th>Checked</th><th>Leads</th><th>Visitor → lead</th><th>Avg time</th></tr>${srcRows || '<tr><td colspan="6">–</td></tr>'}</table>
+<h2>Devices and apps (real people, ${esc(rng.name)})</h2><table><tr><th>Device · browser</th><th>People</th><th>Checked</th><th>Leads</th></tr>${devRows || '<tr><td colspan="4">–</td></tr>'}</table>
 <h2>Live activity (latest 60)</h2><table><tr><th>When</th><th>What happened</th><th>Page</th><th>Came from</th><th>Device</th></tr>${(stats.recent || []).map(e => `<tr class="${e.kind === 'leads' ? 'lead' : ''}"><td>${fmtT(e.t)}</td><td>${label[e.kind]}</td><td>${esc(e.page)}</td><td>${esc(e.source)}</td><td>${e.device}</td></tr>`).join('') || '<tr><td colspan="5">No real visitors yet.</td></tr>'}</table>
-<h2>By day</h2><table><tr><th>Day</th><th>Visitors</th><th>Checks</th><th>Leads</th><th>Visitor → lead</th></tr>${days.map(d => { const x = stats.days[d]; return `<tr><td>${d}</td><td>${U(x)}</td><td>${x.checks}</td><td>${x.leads}</td><td>${pct(x.leads, U(x))}</td></tr>`; }).join('') || '<tr><td colspan="5">–</td></tr>'}</table>
+<h2>By day</h2><p class="note" style="margin-bottom:10px">Click a day to see only that day.</p><table><tr><th>Day</th><th>Real visitors</th><th>Checks</th><th>Leads</th><th>Visitor → lead</th></tr>${[...new Set(all.map(x => dk(x.start)))].sort().reverse().map(d => { const h = all.filter(x => dk(x.start) === d && human(x)), c = h.filter(x => reached(x, 'check_submit')).length, l = h.filter(x => reached(x, 'lead_ok')).length; return `<tr><td><a href="?key=${encodeURIComponent(req.query.key)}&day=${d}">${d}</a></td><td>${h.length}</td><td>${c}</td><td>${l}</td><td>${pct(l, h.length)}</td></tr>`; }).join('') || '<tr><td colspan="5">–</td></tr>'}</table>
 <h2>Where visitors come from</h2><table><tr><th>Source</th><th>Page views</th><th>Checks</th><th>Leads</th></tr>${agg('sources').map(([k, v]) => row(k, v)).join('') || '<tr><td colspan="4">–</td></tr>'}</table>
 <h2>Which pages they land on</h2><table><tr><th>Page</th><th>Page views</th><th>Checks</th><th>Leads</th></tr>${agg('pages').map(([k, v]) => row(k, v)).join('') || '<tr><td colspan="4">–</td></tr>'}</table>
 <h2>What people's checks found</h2><table><tr><th>Result</th><th>Checks (30 days)</th></tr>${[['exact','Fiber reported at the address'],['nearby','Fiber reported next door'],['none','Nothing on the map (manual check)']].map(([k,l]) => `<tr><td>${l}</td><td>${days.reduce((n, d) => n + ((stats.days[d].results || {})[k] || 0), 0)}</td></tr>`).join('')}</table>
