@@ -233,7 +233,7 @@ app.post('/api/referral', async (req, res) => {
 
 
 // ---------- visitor sessions (from /t.js) ----------
-const STEPS = [['view','Landed on the site'],['engaged','Scrolled or interacted'],['addr_focus','Clicked the address box'],['addr_typed','Typed an address'],['check_submit','Pressed "Check my address"'],['check_result','Saw their result'],['name_focus','Started the contact form'],['phone_focus','Clicked the phone field'],['consent_on','Checked the consent box'],['lead_submit','Pressed "Get my confirmed options"'],['lead_ok','Became a lead']];
+const STEPS = [['view','Landed on the site'],['engaged','Scrolled or interacted'],['addr_focus','Clicked the address box'],['addr_typed','Typed an address'],['check_submit','Pressed "Check my address"'],['check_result','Saw their result'],['name_focus','Started the contact form'],['phone_focus','Clicked the phone field'],['consent_on','Checked the consent box'],['lead_submit','Pressed the submit button'],['lead_ok','Became a lead']];
 const sessIdx = new Map(stats.sessions.map(x => [x.id, x]));
 function uaInfo(ua) {
   const os = /iphone|ipad|ipod/i.test(ua) ? 'iOS' : /android/i.test(ua) ? 'Android' : /mac os x/i.test(ua) ? 'Mac' : /windows/i.test(ua) ? 'Windows' : /cros/i.test(ua) ? 'ChromeOS' : /linux/i.test(ua) ? 'Linux' : 'Other';

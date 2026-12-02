@@ -201,6 +201,8 @@ body.has-results .hero,body.has-results .nets,body.has-results .city,body.has-re
 .ptag.near{color:#8A4B00}
 .pspeed b small{font-size:13px;font-weight:600;color:var(--muted);margin-left:1px}
 .pnote{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.pmore{display:block;margin-top:8px;padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--teal-d);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ptiers{grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px}.ptiers ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ptiers li{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--body)}.ptiers li b{font-family:var(--h);font-size:17px;color:var(--ink)}.ptiers p{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
 .pperk{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:500;padding:2px 8px;border:1px solid var(--line);border-radius:4px;color:var(--body);background:#fff}
 .pfoot{margin:-16px 0 24px;font-size:12.5px;color:var(--muted)}
 .rnext{padding:4px 0 0}
@@ -520,9 +522,9 @@ $('checkForm').addEventListener('submit', async e => {
 
 // Public starting prices (provider sites and published offers, checked Dec 1, 2026). Usually with AutoPay; vary by address. Update as offers change.
 const PRICE = {
-  'AT&T': { from: 55 },
-  'Verizon': { from: 49.99, perk: '3-year price guarantee' },
-  'Frontier': { from: 44.99 },
+  'AT&T': { from: 35, plans: [['300 Mbps', 35], ['500 Mbps', 50], ['1 Gig', 60]], note: '12-month promo prices with AutoPay & paperless bill' },
+  'Verizon': { from: 30, perk: '3-year price guarantee', plans: [['300 Mbps', 30], ['1 Gig', 80], ['2 Gig', 90]], note: 'With Auto Pay' },
+  'Frontier': { from: 44.99, plans: [['500 Mbps', 44.99], ['1 Gig', 64.99], ['2 Gig', 79.99]], note: 'With AutoPay & paperless bill' },
   'Quantum': { from: 50, perk: 'No annual contract' },
   'Brightspeed': { from: 49 },
   'Kinetic': { from: 39.99 },
@@ -555,6 +557,14 @@ function showResult(d) {
     ps.innerHTML = pr ? `<span>Plans from</span><b>${money(pr.from)}<small>/mo*</small></b><span class="pnote"></span>` : `<span>Speeds up to</span><b></b>`;
     if (pr) ps.querySelector('.pnote').textContent = 'Up to ' + fmt(p.down); else ps.querySelector('b').textContent = fmt(p.down);
     if (pr && pr.perk) { const t = document.createElement('span'); t.className = 'pperk'; t.textContent = pr.perk; li.children[1].appendChild(t); }
+    if (pr && pr.plans) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pmore'; b.textContent = 'See plans';
+      const t = document.createElement('div'); t.className = 'ptiers'; t.hidden = true;
+      t.innerHTML = '<ul>' + pr.plans.map(([sp, pz]) => `<li><span>${sp}</span><b>${money(pz)}/mo*</b></li>`).join('') + '</ul>';
+      const nt = document.createElement('p'); nt.textContent = pr.note + '. Prices from the provider\'s site, checked Dec 2, 2026. Your exact plans are confirmed by our team.'; t.appendChild(nt);
+      b.addEventListener('click', () => { t.hidden = !t.hidden; b.textContent = t.hidden ? 'See plans' : 'Hide plans'; if (!t.hidden) T('plans_open', { p: p.name }); });
+      li.children[1].appendChild(b); li.appendChild(t);
+    }
     if (pr) list.dataset.priced = '1';
     list.appendChild(li);
   });
@@ -582,7 +592,7 @@ function showResult(d) {
   }
   $('lsub').textContent = n ? "We'll check your exact address with the provider" + (n > 1 ? 's' : '') + " and text you the real plans and prices." : (d.level === 'none' ? "We'll check every network we work with by hand, and text you if fiber becomes available at your address." : "We'll check with each fiber network we work with and text you what's available.");
   $('smsBtn').href = 'sms:+19177206053?&body=' + encodeURIComponent('Hi, can you check fiber options at ' + $('resAddr').textContent + '?');
-  $('leadBtn').textContent = n === 1 ? 'Get my ' + d.providers[0].name + ' options' : n ? 'Get my confirmed options' : 'Check my options';
+  $('leadBtn').textContent = n ? 'Text me to confirm & lock in my plan' : 'Check my options';
   $('ralt').hidden = !!n;
   if (!n) $('altList').innerHTML = [['AT&T Internet Air','att.png','$55','Easy self-setup'],['Verizon 5G Home','verizon.svg','$35','With a Verizon phone plan']].map(([nm, lg, pr, perk]) => `<li class="pcard"><div class="plogo"><img src="/logos/${lg}" alt=""></div><div><div class="pname">${nm}</div><div class="pmeta">5G home internet</div><span class="wtag">Wireless</span><span class="ptag wl">We'll check your address</span></div><div class="pspeed"><span>Plans from</span><b>${pr}<small>/mo*</small></b><span>${perk}</span></div></li>`).join('');
   if (!n) $('lsub').textContent = "We'll check every fiber network we work with plus other fast home internet at your address, and text you what's available.";
