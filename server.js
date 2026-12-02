@@ -393,6 +393,7 @@ app.get('/stats', (req, res) => {
   if (!process.env.STATS_KEY || req.query.key !== process.env.STATS_KEY) return res.status(404).send('Not found');
   // opening this page marks the device as yours so your own visits stop counting
   res.cookie('mfc_owner', '1', { maxAge: 365 * 864e5, httpOnly: true, sameSite: 'lax', secure: true });
+  if (req.query.export === '1') return res.json({ days: stats.days, sessions: stats.sessions, excluded: stats.excluded || [] });
   const days = Object.keys(stats.days).sort().reverse().slice(0, 30);
   const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
   const U = d => (d.uniq || []).length;
