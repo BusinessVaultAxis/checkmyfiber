@@ -358,8 +358,8 @@ body.has-results .sticky{display:none !important}
 <form id="leadForm" class="lcard" novalidate>
 <h2 id="resAsk">Get your confirmed plans</h2>
 <p class="lsub" id="lsub">We'll check your exact address with each provider and text you the real plans and prices.</p>
-<div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 555-5555" required><p class="ferr" id="phoneErr" hidden>Please add a 10-digit mobile number.</p></div>
 <div class="lfield"><label for="name">First name <span class="opt">(optional)</span></label><input id="name" autocomplete="given-name"></div>
+<div class="lfield"><label for="phone">Mobile number</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 555-5555" required><p class="ferr" id="phoneErr" hidden>Please add a 10-digit mobile number.</p></div>
 <input class="hp" tabindex="-1" autocomplete="off" name="website" id="website" aria-hidden="true">
 <label class="consent" id="consentBox"><input type="checkbox" id="consent"><span>I agree that MyFiberCheck (operated by Quota) may call or text me at this number about internet service, including by automated means. Consent isn't required to buy anything. Msg &amp; data rates may apply. Reply STOP to opt out. See our <a href="/privacy">Privacy Policy</a>.</span></label>
 <p class="ferr" id="consentErr" hidden>Check this box so we can text you your options.</p>
@@ -584,7 +584,7 @@ function showResult(d) {
   $('smsBtn').href = 'sms:+19177206053?&body=' + encodeURIComponent('Hi, can you check fiber options at ' + $('resAddr').textContent + '?');
   $('leadBtn').textContent = n === 1 ? 'Get my ' + d.providers[0].name + ' options' : n ? 'Get my confirmed options' : 'Check my options';
   $('ralt').hidden = !!n;
-  if (!n) $('altList').innerHTML = [['AT&T Internet Air','att.png','$55','Easy self-setup'],['Verizon 5G Home','verizon.svg','$35','With a Verizon phone plan']].map(([nm, lg, pr, perk]) => `<li class="pcard"><div class="plogo"><img src="/logos/${lg}" alt=""></div><div><div class="pname">${nm}</div><div class="pmeta">5G home internet</div><span class="wtag">Wireless · not fiber</span><span class="ptag wl">We'll check your address</span></div><div class="pspeed"><span>Plans from</span><b>${pr}<small>/mo*</small></b><span>${perk}</span></div></li>`).join('');
+  if (!n) $('altList').innerHTML = [['AT&T Internet Air','att.png','$55','Easy self-setup'],['Verizon 5G Home','verizon.svg','$35','With a Verizon phone plan']].map(([nm, lg, pr, perk]) => `<li class="pcard"><div class="plogo"><img src="/logos/${lg}" alt=""></div><div><div class="pname">${nm}</div><div class="pmeta">5G home internet</div><span class="wtag">Wireless</span><span class="ptag wl">We'll check your address</span></div><div class="pspeed"><span>Plans from</span><b>${pr}<small>/mo*</small></b><span>${perk}</span></div></li>`).join('');
   if (!n) $('lsub').textContent = "We'll check every fiber network we work with plus other fast home internet at your address, and text you what's available.";
 }
 // In-page links (How it works, Networks, FAQ) leave the results view first so the section is visible
