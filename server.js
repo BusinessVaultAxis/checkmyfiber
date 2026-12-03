@@ -294,6 +294,14 @@ const STATES_HTML = `<p style="color:#fff;font-weight:700;margin-top:14px">Fiber
 const origin = req => (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
 app.set('trust proxy', true);
 
+const PLANS = {
+  att: { from: 35, tiers: [['300 Mbps', 35], ['500 Mbps', 50], ['1 Gig', 60]], note: '12-month promo prices with AutoPay & paperless bill' },
+  vz: { from: 30, tiers: [['300 Mbps', 30], ['1 Gig', 80], ['2 Gig', 90]], note: 'with Auto Pay' },
+  fr: { from: 44.99, tiers: [['500 Mbps', 44.99], ['1 Gig', 64.99], ['2 Gig', 79.99]], note: 'with AutoPay & paperless bill' },
+  kn: { from: 39.99 }, bs: { from: 49 }, qf: { from: 50 }, fi: { from: 50 }, bp: { from: 40 }, tg: { from: 89 }, rp: { from: 40 }, w3: { from: 60 },
+};
+const money = n => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+const UPDATED = 'December 2026';
 const ALL_KEYS = ['kn','bs','vz','att','fr','qf','fi','bp','tg','rp','w3','pb'];
 const SHORT = { kn: ['Kinetic'], bs: ['Brightspeed'], vz: ['Verizon Fios'], att: ['AT&T Fiber'], fr: ['Frontier'], qf: ['Quantum Fiber'], fi: ['Fidium'], bp: ['Bluepeak'], tg: ['Ting'], rp: ['Ripple'], w3: ['Wire3'], pb: ['Point Broadband', 'Clearwave'] };
 // Provider logos (official files from each provider's own site). Display-only; names stay as alt text.
@@ -335,6 +343,43 @@ app.get('/', (req, res) => res.send(render(req, {
   lede: 'Check participating fiber networks at your address for free. See preliminary results instantly and get confirmed options from our team.',
 })));
 
+// ---------- AT&T Fiber availability guide (matches "att fiber availability" searches) ----------
+const ATT_CITIES = cities.filter(c => c.homes >= INDEX_MIN && STATES[c.st]).map(c => ({ c, n: (c.providers.find(p => p[0] === 'att') || [0, 0])[1] })).filter(x => x.n > 0).sort((a, b) => b.n - a.n);
+const ATT_STATES = [...ATT_CITIES.reduce((m, x) => m.set(x.c.st, (m.get(x.c.st) || 0) + x.n), new Map())].sort((a, b) => b[1] - a[1]);
+app.get('/att-fiber-availability', (req, res) => {
+  const fl = ATT_CITIES.filter(x => x.c.st === 'FL').slice(0, 24), top = ATT_CITIES.slice(0, 30);
+  const li = x => `<li><a href="/fiber-internet/${x.c.st.toLowerCase()}/${x.c.slug}">${esc(x.c.name.replace(/ city \(balance\)/i, '').replace(/\/.*$/, ''))}, ${x.c.st}</a></li>`;
+  const faq = [
+    ['How do I check if AT&T Fiber is available at my address?', 'Enter your home address in the checker above. We look up whether AT&T reports fiber service at your address on the FCC National Broadband Map, then our team confirms it with AT&T and texts you the plans actually available. It’s free and takes about 10 seconds.'],
+    ['Why does AT&T Fiber show on my street but not my house?', 'Fiber is built street by street and building by building, so neighbors can have different options. Map data can also lag new construction. That’s why we confirm your exact address before you sign up.'],
+    ['How much does AT&T Fiber cost?', `AT&T’s public offers start at ${PLANS.att.tiers.map(([sp, pz]) => `${money(pz)}/mo for ${sp}`).join(', ')} (${PLANS.att.note}). Prices and promotions vary by address; our team confirms yours.`],
+    ['What if AT&T Fiber isn’t available at my address?', 'You may still have other fiber networks, or AT&T Internet Air, AT&T’s 5G home internet, from $55/mo where wireless coverage allows. Check your address and we’ll show every option we can find.'],
+    ['Is MyFiberCheck part of AT&T?', 'No. MyFiberCheck is operated by Quota, an independent fiber sales company. We check availability across several fiber networks, including AT&T, and may be paid when you sign up through us.'],
+  ];
+  const city = `<section class="city">
+<h2>Is AT&amp;T Fiber available at my address?</h2>
+<p class="body">AT&amp;T reports fiber service to millions of homes, but coverage changes from one street to the next. The checker above looks up your exact address in FCC National Broadband Map data (June 2026) and shows whether AT&amp;T Fiber and other fiber networks report service there. If it does, our team confirms it and texts you your real plans and prices.</p>
+<h3 style="font-size:20px;margin:28px 0 8px">AT&amp;T Fiber plans</h3>
+<table><thead><tr><th>Plan</th><th>Starting price</th></tr></thead><tbody>${PLANS.att.tiers.map(([sp, pz]) => `<tr><td><strong>Internet ${esc(sp.replace(' Mbps', ''))}</strong> (${esc(sp)})</td><td>${money(pz)}/mo</td></tr>`).join('')}</tbody></table>
+<p class="src" style="color:#4A5D70">From AT&amp;T’s public offers, ${esc(PLANS.att.note)}, checked ${UPDATED}. Faster plans may be available at your address.</p>
+<h3 style="font-size:20px;margin:28px 0 8px">Where AT&amp;T Fiber is available in Florida</h3>
+<ul class="links">${fl.map(li).join('')}</ul>
+<h3 style="font-size:20px;margin:28px 0 8px">Top AT&amp;T Fiber cities nationwide</h3>
+<ul class="links">${top.map(li).join('')}</ul>
+<p class="body">AT&amp;T reports the most fiber coverage in ${ATT_STATES.slice(0, 6).map(([st]) => `<a href="/fiber-internet/${st.toLowerCase()}">${esc(STATES[st])}</a>`).join(', ')}.</p>
+${faq.map(([q, a]) => `<div class="q"><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}
+<p class="src" style="color:#4A5D70">AT&amp;T and AT&amp;T Fiber are trademarks of AT&amp;T Intellectual Property. MyFiberCheck is not affiliated with AT&amp;T. Updated ${UPDATED}.</p>
+</section>`;
+  res.send(render(req, {
+    title: 'AT&T Fiber Availability: Check Your Address Free (2026) | MyFiberCheck',
+    desc: 'Is AT&T Fiber available at your address? Check free in 10 seconds, see AT&T Fiber plans from $35/mo, and get your confirmed options by text.',
+    h1: 'Check AT&T Fiber availability at your address.',
+    lede: 'See if AT&T Fiber and other fiber networks report service at your home. Free, about 10 seconds, and we confirm your real plans by text.',
+    city, strip: ['att'], stripLabel: 'Checking AT&T Fiber and other networks',
+    schema: { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+  }));
+});
+
 app.get('/fiber-internet/:st', (req, res, next) => {
   const st = req.params.st.toUpperCase(), m = byState.get(st);
   if (!m || !STATES[st]) return next();
@@ -370,21 +415,31 @@ app.get('/fiber-internet/:st/:slug', (req, res, next) => {
   const names = c.providers.map(p => pname(p[0]));
   const listStr = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
   const nearby = c.nearby.map(s => byState.get(st).get(s)).filter(Boolean);
+  const priced = c.providers.filter(([k]) => PLANS[k]);
+  const tiered = c.providers.filter(([k]) => PLANS[k] && PLANS[k].tiers);
   const faq = [
     [`Is fiber internet available in ${place}?`, `Yes, in many parts of ${c.name}. Fiber providers we check report service to at least ${num(c.homes)} homes in and around ${c.name}, according to FCC National Broadband Map data. Coverage changes street by street, so check your exact address.`],
     [`Which fiber providers serve ${c.name}?`, `${listStr} ${names.length > 1 ? 'report' : 'reports'} fiber service in the ${c.name} area. ${pname(k0)} covers the most homes (about ${num(n0)}).`],
     [`What is the fastest fiber internet in ${c.name}?`, `${pname(fastest[0])} reports plans up to ${spd(fastest[2])} in the ${c.name} area. Actual speeds and pricing depend on your address and the plan you choose.`],
+    ...c.providers.slice(0, 3).map(([k, n]) => [`Is ${pname(k)} available in ${c.name}?`, `${pname(k)} reports fiber service to about ${num(n)} homes in and around ${c.name}${PLANS[k] ? `, with plans starting around ${money(PLANS[k].from)}/mo` : ''}. It isn't available on every street, so check your exact address to see if ${pname(k)} reaches your home.`]),
+    ...(priced.length ? [[`How much does fiber internet cost in ${c.name}?`, `Starting prices from providers' public offers: ${priced.map(([k]) => `${pname(k)} from ${money(PLANS[k].from)}/mo`).join(', ')}. Prices usually require AutoPay and can vary by address and promotion; our team confirms yours before you sign up.`]] : []),
+    [`Is fiber better than cable internet in ${c.name}?`, `Fiber usually offers the same speed for uploads and downloads, lower lag and more consistent speeds at busy times, which helps with video calls, gaming and working from home. Cable upload speeds are usually much lower. If fiber reaches your street in ${c.name}, it's typically the faster choice.`],
   ];
   const city = `<section class="city">
 <h2>Fiber internet in ${esc(place)}</h2>
 <p class="body">Fiber providers we check report service to at least <strong>${num(c.homes)} homes</strong> in and around ${esc(c.name)}. ${esc(pname(k0))} covers the most, and ${esc(pname(fastest[0]))} offers the fastest plans, up to ${spd(fastest[2])}. Availability changes from one street to the next, so the only way to know for sure is to check your address.</p>
 <table><thead><tr><th>Provider</th><th>Homes with fiber reported</th><th>Top speed</th></tr></thead><tbody>${c.providers.map(([k, n, d]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${num(n)}</td><td>up to ${spd(d)}</td></tr>`).join('')}</tbody></table>
-<p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Counts are homes in and near ${esc(c.name)} where each provider reports fiber.</p>
+<p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Counts are homes in and near ${esc(c.name)} where each provider reports fiber. Updated ${UPDATED}.</p>
+${priced.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber plans and prices in ${esc(c.name)}</h3>
+<table><thead><tr><th>Provider</th><th>Plans</th></tr></thead><tbody>${priced.map(([k]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${PLANS[k].tiers ? PLANS[k].tiers.map(([sp, pz]) => `${sp} ${money(pz)}/mo`).join(' · ') + ` <span style="color:#4A5D70">(${esc(PLANS[k].note)})</span>` : `from ${money(PLANS[k].from)}/mo`}</td></tr>`).join('')}</tbody></table>
+<p class="src" style="color:#4A5D70">Starting prices from each provider's public offers, checked ${UPDATED}. Plans and promotions vary by address; our team confirms yours before you sign up.${c.providers.some(p => p[0] === 'att') ? ' <a href="/att-fiber-availability">How to check AT&amp;T Fiber availability</a>' : ''}</p>` : ''}
+<h3 style="font-size:20px;margin:28px 0 8px">No fiber on your street yet?</h3>
+<p class="body">Fiber in ${esc(c.name)} is still expanding street by street. If it hasn't reached you, 5G home internet can be a fast option: AT&amp;T Internet Air (from $55/mo) and Verizon 5G Home (from $35/mo with a Verizon phone plan) depend on wireless coverage at your address. Check your address and we'll tell you what's available.</p>
 ${faq.map(([q, a]) => `<div class="q"><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}
 ${nearby.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber near ${esc(c.name)}</h3><ul class="links">${nearby.map(n => `<li><a href="/fiber-internet/${st.toLowerCase()}/${n.slug}">${esc(n.name)}</a></li>`).join('')}<li><a href="/fiber-internet/${st.toLowerCase()}">All ${esc(S)} cities</a></li></ul>` : ''}
 </section>`;
   res.send(render(req, {
-    title: `Fiber Internet in ${place}: Providers & Availability (2026) | MyFiberCheck`,
+    title: `Fiber Internet in ${place}: ${names[0]}${names.length > 1 ? ' & More' : ''} (2026)`,
     desc: `${names.length} fiber provider${names.length > 1 ? 's' : ''} report service in ${place}, with plans up to ${spd(fastest[2])}. Check fiber availability at your exact ${c.name} address for free.`,
     h1: `Find fiber internet at your ${c.name} address.`,
     lede: `${names.length > 1 ? `${names.length} fiber providers report` : `${names[0]} reports`} service in ${c.name}. Check your exact address for free and see preliminary results instantly.`,
@@ -479,7 +534,7 @@ app.get(`/${INDEXNOW_KEY}.txt`, (req, res) => res.type('text/plain').send(INDEXN
 app.get('/robots.txt', (req, res) => PREVIEW ? res.type('text/plain').send('User-agent: *\nDisallow: /\n') : res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /stats\nSitemap: ${origin(req)}/sitemap.xml\n`));
 // Sitemap: lastmod = when this version of the site was deployed
 const DEPLOYED = new Date().toISOString().slice(0, 10);
-const sitemapUrls = o => [`${o}/`, `${o}/about`, ...[...byState.keys()].filter(st => STATES[st]).map(st => `${o}/fiber-internet/${st.toLowerCase()}`),
+const sitemapUrls = o => [`${o}/`, `${o}/about`, `${o}/att-fiber-availability`, ...[...byState.keys()].filter(st => STATES[st]).map(st => `${o}/fiber-internet/${st.toLowerCase()}`),
     ...cities.filter(c => c.homes >= INDEX_MIN && STATES[c.st]).map(c => `${o}/fiber-internet/${c.st.toLowerCase()}/${c.slug}`)];
 app.get('/sitemap.xml', (req, res) => {
   const o = origin(req), d = DEPLOYED, urls = sitemapUrls(o);
