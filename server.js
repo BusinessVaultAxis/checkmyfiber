@@ -367,7 +367,9 @@ app.get('/att-fiber-availability', (req, res) => {
 <h3 style="font-size:20px;margin:28px 0 8px">Top AT&amp;T Fiber cities nationwide</h3>
 <ul class="links">${top.map(li).join('')}</ul>
 <p class="body">AT&amp;T reports the most fiber coverage in ${ATT_STATES.slice(0, 6).map(([st]) => `<a href="/fiber-internet/${st.toLowerCase()}">${esc(STATES[st])}</a>`).join(', ')}.</p>
-${faq.map(([q, a]) => `<div class="q"><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}
+<p class="ccta"><a class="cta" href="#addr">Check AT&amp;T Fiber at my address →</a></p>
+<h3 style="font-size:20px;margin:32px 0 0">AT&amp;T Fiber questions</h3>
+<div class="faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
 <p class="src" style="color:#4A5D70">AT&amp;T and AT&amp;T Fiber are trademarks of AT&amp;T Intellectual Property. MyFiberCheck is not affiliated with AT&amp;T. Updated ${UPDATED}.</p>
 </section>`;
   res.send(render(req, {
@@ -431,11 +433,13 @@ app.get('/fiber-internet/:st/:slug', (req, res, next) => {
 <table><thead><tr><th>Provider</th><th>Homes with fiber reported</th><th>Top speed</th></tr></thead><tbody>${c.providers.map(([k, n, d]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${num(n)}</td><td>up to ${spd(d)}</td></tr>`).join('')}</tbody></table>
 <p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Counts are homes in and near ${esc(c.name)} where each provider reports fiber. Updated ${UPDATED}.</p>
 ${priced.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber plans and prices in ${esc(c.name)}</h3>
-<table><thead><tr><th>Provider</th><th>Plans</th></tr></thead><tbody>${priced.map(([k]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${PLANS[k].tiers ? PLANS[k].tiers.map(([sp, pz]) => `${sp} ${money(pz)}/mo`).join(' · ') + ` <span style="color:#4A5D70">(${esc(PLANS[k].note)})</span>` : `from ${money(PLANS[k].from)}/mo`}</td></tr>`).join('')}</tbody></table>
-<p class="src" style="color:#4A5D70">Starting prices from each provider's public offers, checked ${UPDATED}. Plans and promotions vary by address; our team confirms yours before you sign up.${c.providers.some(p => p[0] === 'att') ? ' <a href="/att-fiber-availability">How to check AT&amp;T Fiber availability</a>' : ''}</p>` : ''}
+<table><thead><tr><th>Provider</th><th>Plans</th></tr></thead><tbody>${priced.map(([k]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${PLANS[k].tiers ? PLANS[k].tiers.map(([sp, pz]) => `${sp} ${money(pz)}/mo*`).join(' · ') : `from ${money(PLANS[k].from)}/mo*`}</td></tr>`).join('')}</tbody></table>
+<p class="src" style="color:#4A5D70">*Starting prices from each provider's public offers${tiered.length ? ` (${tiered.map(([k]) => `${pname(k)}: ${PLANS[k].note}`).join('; ')})` : ''}, checked ${UPDATED}. Plans and promotions vary by address; our team confirms yours before you sign up.${c.providers.some(p => p[0] === 'att') ? ' <a href="/att-fiber-availability">How to check AT&amp;T Fiber availability</a>' : ''}</p>` : ''}
 <h3 style="font-size:20px;margin:28px 0 8px">No fiber on your street yet?</h3>
 <p class="body">Fiber in ${esc(c.name)} is still expanding street by street. If it hasn't reached you, 5G home internet can be a fast option: AT&amp;T Internet Air (from $55/mo) and Verizon 5G Home (from $35/mo with a Verizon phone plan) depend on wireless coverage at your address. Check your address and we'll tell you what's available.</p>
-${faq.map(([q, a]) => `<div class="q"><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}
+<p class="ccta"><a class="cta" href="#addr">Check your ${esc(c.name)} address →</a></p>
+<h3 style="font-size:20px;margin:32px 0 0">${esc(c.name)} fiber questions</h3>
+<div class="faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
 ${nearby.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber near ${esc(c.name)}</h3><ul class="links">${nearby.map(n => `<li><a href="/fiber-internet/${st.toLowerCase()}/${n.slug}">${esc(n.name)}</a></li>`).join('')}<li><a href="/fiber-internet/${st.toLowerCase()}">All ${esc(S)} cities</a></li></ul>` : ''}
 </section>`;
   res.send(render(req, {
