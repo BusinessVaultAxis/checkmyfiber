@@ -442,6 +442,7 @@ body.has-results .sticky{display:none !important}
 <p>Provider names are trademarks of their respective owners, used only to identify the networks we check; no endorsement is implied. Plans, pricing and availability are set by each provider. Preliminary results use the <a href="https://broadbandmap.fcc.gov" target="_blank" rel="noopener">FCC National Broadband Map</a> (<span class="asof"></span>) and are confirmed by our team before any order. Contact: <a href="tel:+19177206053">(917) 720-6053</a> · <a href="mailto:contact@myfibercheck.com">contact@myfibercheck.com</a></p>
 {{STATES}}
 </div></footer>
+<link rel="preconnect" href="https://photon.komoot.io" crossorigin>
 <script src="/t.js"></script>
 <script>
 const PHONE = '(917) 720-6053';
@@ -459,7 +460,9 @@ let last = null;
 
 
 // Address suggestions (OpenStreetMap Photon), US only
-const sugg = $('sugg'), addrIn = $('addr'); let tmr, items = [], sel = -1;
+const sugg = $('sugg'), addrIn = $('addr'); let tmr, items = [], sel = -1, ctl = null; const scache = new Map();
+// warm the suggestion service as soon as someone touches the box
+addrIn.addEventListener('focus', () => { fetch('https://photon.komoot.io/api/?limit=1&q=1+main', { mode: 'cors' }).catch(() => {}); }, { once: true });
 function closeS(){ sugg.hidden = true; addrIn.setAttribute('aria-expanded','false'); sel = -1; }
 let picked = null;
 function pick(i){ T('suggest_pick'); addrIn.value = items[i].full; picked = { label: items[i].full, lat: items[i].lat, lng: items[i].lng, zip: items[i].zip, state: items[i].state, approx: !!items[i].approx }; closeS(); $('checkForm').requestSubmit(); }
@@ -467,11 +470,13 @@ addrIn.addEventListener('focus', () => T('addr_focus', null, true));
 addrIn.addEventListener('input', () => {
   clearTimeout(tmr); const q = addrIn.value.trim();
   if (q.length >= 5) T('addr_typed', null, true);
-  if (q.length < 5 || !/\d/.test(q)) return closeS();
+  if (q.length < 4 || !/\d/.test(q)) return closeS();
   tmr = setTimeout(async () => {
     try {
-      const r = await fetch('https://photon.komoot.io/api/?limit=10&lang=en&layer=house&layer=street&bbox=-170,18,-65,72&q=' + encodeURIComponent(q));
-      const d = await r.json();
+      let d = scache.get(q);
+      if (!d) { if (ctl) ctl.abort(); ctl = new AbortController();
+        const r = await fetch('https://photon.komoot.io/api/?limit=10&lang=en&layer=house&layer=street&bbox=-170,18,-65,72&q=' + encodeURIComponent(q), { signal: ctl.signal });
+        d = await r.json(); scache.set(q, d); }
       const num = (q.match(/^\s*(\d+[a-z]?)\b/i) || [])[1];
       const words = q.replace(/^\s*\d+[a-z]?\s*/i, '').toLowerCase().split(/[\s,]+/).filter(w => w.length >= 3 && !/^(st|street|ave|avenue|rd|road|way|dr|drive|ln|lane|ct|court|blvd|cir|pl|apt|unit)$/.test(w));
       const key = words[0] || '';
@@ -489,7 +494,7 @@ addrIn.addEventListener('input', () => {
       items.forEach((x, i) => { const li = document.createElement('li'); li.role = 'option'; li.id = 'opt' + i; li.textContent = x.line1 + ' '; const sp = document.createElement('span'); sp.textContent = x.line2; li.appendChild(sp); li.addEventListener('mousedown', e => { e.preventDefault(); pick(i); }); sugg.appendChild(li); });
       sugg.hidden = false; addrIn.setAttribute('aria-expanded','true'); T('suggest_shown', null, true);
     } catch { closeS(); }
-  }, 250);
+  }, 120);
 });
 addrIn.addEventListener('keydown', e => {
   if (sugg.hidden) return;
@@ -511,6 +516,7 @@ $('checkForm').addEventListener('submit', async e => {
     const r = await fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address, page: location.pathname, source, hint: picked && picked.label === address ? picked : undefined }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
+    if (qs.get('demo') === 'notfound' && !(picked && picked.label === address)) d.found = false;
     if (!d.found) {
       T('check_notfound', { hasZip: /\b\d{5}\b/.test(address), hasNum: /^\s*\d/.test(address), words: address.split(/\s+/).length, sugg: items.length, picked: !!picked });
       // typed without picking a suggestion: offer the closest matches before the by-hand path
