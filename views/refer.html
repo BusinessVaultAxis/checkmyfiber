@@ -198,7 +198,7 @@ footer{background:#07131F!important;color:#93A5B8!important;border-top:0!importa
       <button type="button" id="pickContact" class="btn btn-out block" hidden style="min-height:48px;margin-bottom:14px">Choose from my contacts</button>
       <label class="f"><span class="lab">Their name</span><input type="text" name="name" autocomplete="off" maxlength="100" placeholder="Full name"><span class="err" data-e="name"></span></label>
       <label class="f"><span class="lab">Their phone</span><input type="tel" name="phone" inputmode="tel" autocomplete="off" maxlength="20" placeholder="(555) 555-5555"><span class="err" data-e="phone"></span></label>
-      <label class="f"><span class="lab">Their city or address</span><input type="text" name="addr" autocomplete="off" maxlength="200" placeholder="Street address, city"><span class="err" data-e="addr"></span></label>
+      <label class="f"><span class="lab">Their address <em>Optional</em></span><input type="text" name="addr" autocomplete="off" maxlength="200" placeholder="Street or city. Helps us check service"><span class="err" data-e="addr"></span></label>
       
       <button type="button" class="more" id="moreBtn" aria-expanded="false">+ Add details (optional)</button>
       <div id="moreBox" hidden>
@@ -322,7 +322,7 @@ function friend(){const f=new FormData(s1);return{name:(f.get("name")||"").trim(
 
 s1.addEventListener("submit",ev=>{ev.preventDefault();if(s1.website.value)return;const v=friend(),e={};
   if(v.name.length<2)e.name="Add their name.";if(!phoneOk(v.phone))e.phone="Add a 10-digit phone number.";
-  if(v.addr.length<2)e.addr="Add a city at least.";if(v.email&&!emailOk(v.email))e.email="Check that email.";
+  if(v.email&&!emailOk(v.email))e.email="Check that email.";
   if(!showErr(s1,e))return;
   if(knownMe())return save();
   $("#fname").textContent=first(v.name)||"them";s1.hidden=true;s2.hidden=false;
