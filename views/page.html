@@ -137,7 +137,7 @@ h1{font-size:50px;line-height:1.08;letter-spacing:-.02em;font-weight:700}
 .city th,.city td{text-align:left;padding:12px;border-bottom:1px solid var(--line)}
 .city th{font-size:13px;font-weight:600;color:var(--muted)}
 .city .q{border-top:1px solid var(--line);padding:16px 0}.city .q h3{font-size:17px;margin-bottom:6px}.city .q p{margin:0;color:var(--body)}
-.dym{list-style:none;margin:10px 0 6px;padding:0;display:flex;flex-direction:column;gap:8px}.dym button{width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}.dymno{border:0;background:none;padding:6px 0;color:#fff;text-decoration:underline;font:inherit;cursor:pointer}
+.dymh{margin:0;color:#fff;font-weight:600}.dym{list-style:none;margin:10px 0 6px;padding:0;background:#fff;border-radius:10px;overflow:hidden}.dym li+li{border-top:1px solid var(--line)}.dym button{width:100%;text-align:left;padding:12px 16px;border:0;background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:48px}.dym button span{font-weight:400;font-size:14px;color:var(--muted)}.dym button:hover{background:#F3F6F9}.dymno{border:0;background:none;padding:6px 0;color:#fff;text-decoration:underline;font:inherit;cursor:pointer}
 .city .faq{margin-top:28px}.city .ccta{margin:26px 0 8px}.city .ccta a{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
 .city .links{display:flex;flex-wrap:wrap;gap:8px 18px;padding:0;list-style:none}
 /* footer */
@@ -331,7 +331,7 @@ body.has-results .sticky{display:none !important}
 <button type="submit" class="cta" id="checkBtn">Check availability <span aria-hidden="true" class="arr">→</span></button>
 <ul id="sugg" role="listbox" hidden></ul>
 </div>
-<p class="err" id="checkErr" role="alert" hidden></p>
+<div class="err" id="checkErr" role="alert" hidden></div>
 <ul class="reassure"><li><svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Free to check</li><li><svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>No credit check</li><li><svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>No obligation</li></ul>
 <p class="privnote">No account needed. We only ask for your number if you want confirmed options.</p>
 </form>
@@ -518,10 +518,10 @@ $('checkForm').addEventListener('submit', async e => {
       T('check_notfound', { hasZip: /\b\d{5}\b/.test(address), hasNum: /^\s*\d/.test(address), words: address.split(/\s+/).length, sugg: items.length, picked: !!picked });
       // typed without picking a suggestion: offer the closest matches before the by-hand path
       if (items.length && !(picked && picked.label === address) && !e.byHand) {
-        err.innerHTML = '<b>We couldn\'t find that exact address.</b> Did you mean:';
+        err.textContent = ''; const hd = document.createElement('p'); hd.className = 'dymh'; hd.textContent = 'We couldn\'t match \u201c' + address + '\u201d. Did you mean one of these?'; err.appendChild(hd);
         const ul = document.createElement('ul'); ul.className = 'dym';
-        items.slice(0, 3).forEach((x, i) => { const li = document.createElement('li'); const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = x.full; bt.addEventListener('click', () => { T('dym_pick'); err.hidden = true; pick(i); }); li.appendChild(bt); ul.appendChild(li); });
-        const no = document.createElement('button'); no.type = 'button'; no.className = 'dymno'; no.textContent = 'None of these, check my address by hand';
+        items.slice(0, 3).forEach((x, i) => { const li = document.createElement('li'); const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = x.line1; const sm = document.createElement('span'); sm.textContent = x.line2; bt.appendChild(sm); bt.addEventListener('click', () => { T('dym_pick'); err.hidden = true; pick(i); }); li.appendChild(bt); ul.appendChild(li); });
+        const no = document.createElement('button'); no.type = 'button'; no.className = 'dymno'; no.textContent = 'Use the address I typed';
         no.addEventListener('click', () => { T('dym_none'); err.hidden = true; items = []; $('checkForm').requestSubmit(); });
         err.appendChild(ul); err.appendChild(no); err.hidden = false; T('dym_shown'); return;
       }
