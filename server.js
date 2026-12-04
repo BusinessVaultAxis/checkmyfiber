@@ -131,6 +131,15 @@ app.post('/api/check', async (req, res) => {
   }
 });
 
+// ---------- instant phone alerts (ntfy app) ----------
+// No personal details are sent: no name, phone or address. Full lead is in the email/Sheet.
+const NTFY_TOPIC = process.env.NTFY_TOPIC || '';
+function pushAlert(title, body) {
+  if (!NTFY_TOPIC) return;
+  fetch('https://ntfy.sh/' + encodeURIComponent(NTFY_TOPIC), { method: 'POST', headers: { Title: title, Priority: 'urgent', Tags: 'rotating_light', Click: 'https://mail.google.com/mail/u/0/#inbox' }, body, signal: AbortSignal.timeout(8000) })
+    .catch(e => console.error('ntfy alert failed:', e.message));
+}
+
 app.post('/api/lead', async (req, res) => {
   const b = req.body || {};
   const clean = (v, n = 120) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, n);
@@ -153,6 +162,7 @@ app.post('/api/lead', async (req, res) => {
   if (lead.consent !== 'yes') return res.status(400).json({ error: 'Please check the box so we can text you.' });
   if (b.website) return res.json({ ok: true }); // honeypot
   if (PREVIEW) { console.log('PREVIEW lead (not delivered):', lead.name); return res.json({ ok: true, preview: true }); }
+  pushAlert('New MyFiberCheck lead', [lead.status, (lead.providers || '').replace(/\s*\([^)]*\)/g, ''), lead.state].filter(Boolean).join(' · ') + '\nCheck your email for details and reply fast.');
   try {
     if (!SHEET_WEBHOOK) throw new Error('SHEET_WEBHOOK not set');
     const r = await fetch(SHEET_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lead), redirect: 'manual', signal: AbortSignal.timeout(15000) });
@@ -186,6 +196,7 @@ app.post('/api/referral', async (req, res) => {
   const refName = clean(me.name, 60), refPhone = clean(me.phone, 30);
   if (!friendName || friendPhone.replace(/\D/g, '').length < 10) return res.status(400).json({ error: "Please add your friend's name and a 10-digit phone number." });
   if (!refName || refPhone.replace(/\D/g, '').length < 10) return res.status(400).json({ error: 'Please add your name and a 10-digit phone number.' });
+  pushAlert('New MyFiberCheck referral', 'Check your email for details and reach out fast.');
   const rep = clean(b.rep, 40);
   const extras = [
     f.interest?.length && 'Wants: ' + clean([].concat(f.interest).join(', '), 80),
