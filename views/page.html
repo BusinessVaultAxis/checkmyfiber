@@ -52,7 +52,7 @@ h1,h2,h3{margin:0;line-height:1.12;font-family:var(--h);letter-spacing:-.02em;fo
 .btn:hover{background:var(--btn-h);color:#fff}
 .arr{display:inline-block;transition:transform .15s}.btn:hover .arr,.cta:hover .arr{transform:translateX(3px)}
 /* hero */
-.hero{background:var(--navy);color:#fff;position:relative;overflow:hidden}
+.hero{background:var(--navy);color:#fff;position:relative;overflow-x:clip;overflow-y:visible;z-index:5}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,560px) 1fr;gap:56px;align-items:center;padding-top:64px;padding-bottom:72px}
 .eyebrow{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--glow);margin:0 0 18px}
 .eyebrow::before{content:"";width:22px;height:1.5px;background:var(--glow)}
@@ -137,7 +137,8 @@ h1{font-size:50px;line-height:1.08;letter-spacing:-.02em;font-weight:700}
 .city th,.city td{text-align:left;padding:12px;border-bottom:1px solid var(--line)}
 .city th{font-size:13px;font-weight:600;color:var(--muted)}
 .city .q{border-top:1px solid var(--line);padding:16px 0}.city .q h3{font-size:17px;margin-bottom:6px}.city .q p{margin:0;color:var(--body)}
-.dymh{margin:0;color:#fff;font-weight:600}.dym{list-style:none;margin:10px 0 6px;padding:0;background:#fff;border-radius:10px;overflow:hidden}.dym li+li{border-top:1px solid var(--line)}.dym button{width:100%;text-align:left;padding:12px 16px;border:0;background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:48px}.dym button span{font-weight:400;font-size:14px;color:var(--muted)}.dym button:hover{background:#F3F6F9}.dymno{border:0;background:none;padding:6px 0;color:#fff;text-decoration:underline;font:inherit;cursor:pointer}
+
+#sugg .sgh{font-size:13px;font-weight:600;color:var(--muted);cursor:default;padding-top:12px;padding-bottom:6px}#sugg .sgh:hover{background:none}#sugg .sgf{font-size:14px;color:var(--teal-d);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .city .faq{margin-top:28px}.city .ccta{margin:26px 0 8px}.city .ccta a{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
 .city .links{display:flex;flex-wrap:wrap;gap:8px 18px;padding:0;list-style:none}
 /* footer */
@@ -516,14 +517,14 @@ $('checkForm').addEventListener('submit', async e => {
     if (qs.get('demo') === 'notfound' && !(picked && picked.label === address)) d.found = false;
     if (!d.found) {
       T('check_notfound', { hasZip: /\b\d{5}\b/.test(address), hasNum: /^\s*\d/.test(address), words: address.split(/\s+/).length, sugg: items.length, picked: !!picked });
-      // typed without picking a suggestion: offer the closest matches before the by-hand path
-      if (items.length && !(picked && picked.label === address) && !e.byHand) {
-        err.textContent = ''; const hd = document.createElement('p'); hd.className = 'dymh'; hd.textContent = 'We couldn\'t match \u201c' + address + '\u201d. Did you mean one of these?'; err.appendChild(hd);
-        const ul = document.createElement('ul'); ul.className = 'dym';
-        items.slice(0, 3).forEach((x, i) => { const li = document.createElement('li'); const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = x.line1; const sm = document.createElement('span'); sm.textContent = x.line2; bt.appendChild(sm); bt.addEventListener('click', () => { T('dym_pick'); err.hidden = true; pick(i); }); li.appendChild(bt); ul.appendChild(li); });
-        const no = document.createElement('button'); no.type = 'button'; no.className = 'dymno'; no.textContent = 'Use the address I typed';
-        no.addEventListener('click', () => { T('dym_none'); err.hidden = true; items = []; $('checkForm').requestSubmit(); });
-        err.appendChild(ul); err.appendChild(no); err.hidden = false; T('dym_shown'); return;
+      // typed without picking a suggestion: reopen the address list (no error styling) so they can pick theirs
+      if (items.length && !(picked && picked.label === address)) {
+        sugg.innerHTML = '';
+        const hd = document.createElement('li'); hd.className = 'sgh'; hd.textContent = 'Select your address to continue'; sugg.appendChild(hd);
+        items.slice(0, 5).forEach((x, i) => { const li = document.createElement('li'); li.role = 'option'; li.id = 'opt' + i; li.textContent = x.line1 + ' '; const sp = document.createElement('span'); sp.textContent = x.line2; li.appendChild(sp); li.addEventListener('mousedown', ev => { ev.preventDefault(); T('dym_pick'); pick(i); }); sugg.appendChild(li); });
+        const ft = document.createElement('li'); ft.className = 'sgf'; ft.textContent = 'Not listed? Use the address I typed';
+        ft.addEventListener('mousedown', ev => { ev.preventDefault(); T('dym_none'); items = []; closeS(); $('checkForm').requestSubmit(); }); sugg.appendChild(ft);
+        sugg.hidden = false; addrIn.setAttribute('aria-expanded', 'true'); T('dym_shown'); return;
       }
       if (!/\d/.test(address) || address.length < 10) { err.textContent = "Please include your house number, street and city or ZIP, like \"412 Lakeside Ave, Mesa AZ 85201\"."; err.hidden = false; return; }
       d.found = true; d.matched = address; d.level = 'unplaced'; d.providers = []; d.zip = (address.match(/\b\d{5}\b/) || [''])[0]; d.state = '';
