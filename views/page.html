@@ -454,7 +454,14 @@ const source = (window.mfc && mfc.source) || qs.get('src') || qs.get('utm_source
 const T = (e, d, once) => { try { window.mfc && mfc.track(e, d, once); } catch {} };
 const $ = id => document.getElementById(id);
 const fmt = d => d >= 1000 ? (Math.round(d / 100) / 10) + ' Gig' : d + ' Mbps';
-let last = null;
+let last = null, tapSent = false;
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="sms:"],a[href^="tel:"]');
+  if (!a || tapSent) return; tapSent = true;
+  const d = { kind: a.href.startsWith('sms:') ? 'text' : 'call', where: a.textContent.trim().slice(0, 40), source, page: location.pathname };
+  if (last) Object.assign(d, { address: last.address, matched: last.matched, zip: last.zip, state: last.state, status: last.status, providers: (last.providers || []).map(p => p.name).join(', ') });
+  try { navigator.sendBeacon('/api/tap', new Blob([JSON.stringify(d)], { type: 'application/json' })); } catch {}
+}, true);
 
 
 // Address suggestions (OpenStreetMap Photon), US only
@@ -600,7 +607,7 @@ function showResult(d) {
   }
   $('lsub').textContent = n ? "We'll check your exact address with the provider" + (n > 1 ? 's' : '') + " and text you the real plans and prices." : (d.level === 'none' ? "We'll check every network we work with by hand, and text you if fiber becomes available at your address." : "We'll check with each fiber network we work with and text you what's available.");
   $('smsBtn').href = 'sms:+19177206053?&body=' + encodeURIComponent('Hi, can you check fiber options at ' + $('resAddr').textContent + '?');
-  $('leadBtn').textContent = n === 1 ? 'Get my ' + d.providers[0].name + ' options' : n ? 'Get my confirmed options' : 'Check my options';
+  $('leadBtn').textContent = n === 1 && d.providers[0].name.length <= 16 ? 'Get my ' + d.providers[0].name + ' options' : n ? 'Get my confirmed options' : 'Check my options';
   $('ralt').hidden = !!n;
   if (!n) $('altList').innerHTML = [['AT&T Internet Air','att.png','$55','Easy self-setup'],['Verizon 5G Home','verizon.svg','$35','With a Verizon phone plan']].map(([nm, lg, pr, perk]) => `<li class="pcard"><div class="plogo"><img src="/logos/${lg}" alt=""></div><div><div class="pname">${nm}</div><div class="pmeta">5G home internet</div><span class="wtag">Wireless</span><span class="ptag wl">We'll check your address</span></div><div class="pspeed"><span>Plans from</span><b>${pr}<small>/mo*</small></b><span>${perk}</span></div></li>`).join('');
   if (!n) $('lsub').textContent = "We'll check every fiber network we work with plus other fast home internet at your address, and text you what's available.";

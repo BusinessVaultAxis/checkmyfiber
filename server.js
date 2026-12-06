@@ -176,6 +176,26 @@ app.post('/api/lead', async (req, res) => {
   }
 });
 
+// ---------- text / call taps: logged to the Sheet + email as leads (they reach out by text or phone) ----------
+const tapSeen = new Map();
+app.post('/api/tap', express.json({ type: '*/*', limit: '4kb' }), async (req, res) => {
+  res.status(204).end();
+  if (isOwner(req) || BOT.test(req.get('user-agent') || '') || PREVIEW) return;
+  const ip = req.ip || ''; const t = tapSeen.get(ip); if (t && Date.now() - t < 10 * 60e3) return; tapSeen.set(ip, Date.now());
+  const b = req.body || {}, clean = (v, n = 120) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, n);
+  const kind = b.kind === 'call' ? 'CALL TAP' : 'TEXT TAP';
+  const lead = { secret: SHEET_SECRET, name: `(${kind.toLowerCase()} - check your ${b.kind === 'call' ? 'calls' : 'texts'})`, phone: '', email: '',
+    address: clean(b.address, 200), matched: clean(b.matched, 200), zip: clean(b.zip, 10), state: clean(b.state, 4),
+    status: `${kind}${b.status ? ' · ' + clean(b.status, 30) : ''}`, providers: clean(b.providers, 300),
+    source: clean(b.source, 80) + (b.page && b.page !== '/' ? ' · ' + clean(b.page, 100) : '') + (b.where ? ' · tapped: ' + clean(b.where, 40) : ''),
+    consent: 'n/a (they contacted us)', page: clean(b.page, 200) };
+  try {
+    if (!SHEET_WEBHOOK) return;
+    const r = await fetch(SHEET_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lead), redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    if (!(r.ok || r.status === 302)) throw new Error('sheet ' + r.status);
+  } catch (e) { console.error('TAP NOT SAVED', e.message); }
+});
+
 // ---------- customer referrals ----------
 const REFER_TPL = fs.readFileSync(path.join(__dirname, 'views/refer.html'), 'utf8');
 // $100 holiday reward through Dec 31, 2026 (Eastern), then $50. The page itself switches on its own too.
