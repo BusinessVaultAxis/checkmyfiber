@@ -457,7 +457,14 @@ const source = (window.mfc && mfc.source) || qs.get('src') || qs.get('utm_source
 const T = (e, d, once) => { try { window.mfc && mfc.track(e, d, once); } catch {} };
 const $ = id => document.getElementById(id);
 const fmt = d => d >= 1000 ? (Math.round(d / 100) / 10) + ' Gig' : d + ' Mbps';
-let last = null;
+let last = null, tapSent = false;
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="sms:"],a[href^="tel:"]');
+  if (!a || tapSent) return; tapSent = true;
+  const d = { kind: a.href.startsWith('sms:') ? 'text' : 'call', where: a.textContent.trim().slice(0, 40), source, page: location.pathname };
+  if (last) Object.assign(d, { address: last.address, matched: last.matched, zip: last.zip, state: last.state, status: last.status, providers: (last.providers || []).map(p => p.name).join(', ') });
+  try { navigator.sendBeacon('/api/tap', new Blob([JSON.stringify(d)], { type: 'application/json' })); } catch {}
+}, true);
 
 
 // Address suggestions (OpenStreetMap Photon), US only
