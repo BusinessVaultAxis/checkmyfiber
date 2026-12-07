@@ -204,6 +204,8 @@ body.has-results .hero,body.has-results .nets,body.has-results .city,body.has-re
 .ptag.near{color:#8A4B00}
 .pspeed b small{font-size:13px;font-weight:600;color:var(--muted);margin-left:1px}
 .pnote{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.pmore{display:block;margin-top:8px;padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--teal-d);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ptiers{grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px}.ptiers ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ptiers li{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--body)}.ptiers li b{font-family:var(--h);font-size:17px;color:var(--ink)}.ptiers p{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
 .pperk{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:500;padding:2px 8px;border:1px solid var(--line);border-radius:4px;color:var(--body);background:#fff}
 .pfoot{margin:-16px 0 24px;font-size:12.5px;color:var(--muted)}
 .rnext{padding:4px 0 0}
@@ -388,7 +390,6 @@ body.has-results .sticky{display:none !important}
 <div class="netrow">{{STRIP}}</div>
 </div></section>
 
-{{CITY}}
 
 <section class="sec" id="how"><div class="wrap">
 <div class="sech1"><h2>Three steps to confirmed options</h2><p class="sub" style="margin-top:12px">You see a result before sharing anything personal.</p></div>
@@ -409,6 +410,8 @@ body.has-results .sticky{display:none !important}
 </div>
 </div>
 </div></section>
+
+{{CITY}}
 
 <section class="sec" id="faq"><div class="wrap faqwrap">
 <div><h2>Common questions</h2><p class="sub" style="margin-top:14px">Still unsure? Call or text <a href="tel:+19177206053" style="white-space:nowrap">(917) 720-6053</a>.</p></div>
@@ -545,8 +548,8 @@ $('checkForm').addEventListener('submit', async e => {
 
 // Public starting prices (provider sites and published offers, checked Dec 1, 2026). Usually with AutoPay; vary by address. Update as offers change.
 const PRICE = {
-  'AT&T': { from: 55 },
-  'Verizon': { from: 49.99, perk: '3-year price guarantee' },
+  'AT&T': { from: 35 },
+  'Verizon': { from: 30, perk: '3-year price guarantee' },
   'Frontier': { from: 44.99 },
   'Quantum': { from: 50, perk: 'No annual contract' },
   'Brightspeed': { from: 49 },

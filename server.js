@@ -22,6 +22,15 @@ const STATS_FILE = path.join(STATS_DIR, 'stats.json');
 let stats = { days: {} };
 try { stats = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8')); } catch {}
 if (stats.v !== 2) stats = { v: 2, days: {}, recent: [] };
+// One-time fix: the Nov 27 (referral page) and Nov 28 (homepage) leads were the owner's own tests.
+stats.fixes ||= [];
+if (!stats.fixes.includes('test-leads-1127-1128')) {
+  for (const day of ['2026-11-27', '2026-11-28']) { const d = stats.days[day]; if (!d || !d.leads) continue; d.leads--; for (const g of [d.pages, d.sources]) for (const v of Object.values(g || {})) if (v.leads) { v.leads--; break; } }
+  stats.fixes.push('test-leads-1127-1128');
+}
+// Address checks are kept 90 days, then deleted (see privacy policy).
+const ADDR_DAYS = 90;
+stats.addrs = (stats.addrs || []).filter(a => Date.now() - a.t < ADDR_DAYS * 864e5);
 stats.sessions ||= []; // v2: only real (JS-running, non-owner) visitors counted
 let dirty = false;
 setInterval(() => { if (!dirty) return; try { fs.mkdirSync(STATS_DIR, { recursive: true }); fs.writeFileSync(STATS_FILE, JSON.stringify(stats)); dirty = false; } catch (e) { console.error('stats save', e.message); } }, 30000).unref();
@@ -111,12 +120,19 @@ async function geocode(address, hint) {
   return g;
 }
 
+// Saves the address someone checked (no name, phone or email: we don't have those unless they submit).
+function logAddr(req, o) {
+  if (isOwner(req) || BOT.test(req.get('user-agent') || '')) return;
+  stats.addrs ||= []; stats.addrs.unshift({ t: Date.now(), ...o, page: pageKey(req.body?.page), src: String(req.body?.source || 'direct').slice(0, 60) });
+  const cut = Date.now() - ADDR_DAYS * 864e5; while (stats.addrs.length && (stats.addrs.length > 5000 || stats.addrs.at(-1).t < cut)) stats.addrs.pop();
+  dirty = true;
+}
 app.post('/api/check', async (req, res) => {
   const address = String(req.body?.address || '').trim().slice(0, 200);
   if (address.length < 5) return res.status(400).json({ error: 'Please enter your street address.' });
   try {
     const g = await geocode(address, req.body?.hint);
-    if (!g) { const d = stats.days[today()]; if (d && !isOwner(req)) d.results.unplaced = (d.results.unplaced || 0) + 1; return res.json({ found: false }); }
+    if (!g) { const d = stats.days[today()]; if (d && !isOwner(req)) d.results.unplaced = (d.results.unplaced || 0) + 1; logAddr(req, { a: address, level: 'not found' }); return res.json({ found: false }); }
     let { level, rows } = lookup(g.lat, g.lng);
     if (g.via === 'pick-street' && level === 'exact') level = 'nearby'; // street-level location only, so never claim the exact house
     const providers = rows
@@ -124,6 +140,7 @@ app.post('/api/check', async (req, res) => {
       .map(([k, down]) => ({ name: cov.isps[k], down }));
     bump('checks', pageKey(req.body?.page), String(req.body?.source || 'direct').slice(0, 60), req);
     const d = stats.days[today()]; if (d && !isOwner(req)) { d.results[level] = (d.results[level] || 0) + 1; d.states ||= {}; if (g.state) d.states[g.state] = (d.states[g.state] || 0) + 1; d.provs ||= {}; for (const p of providers) d.provs[p.name] = (d.provs[p.name] || 0) + 1; if (level !== 'exact' && g.zip) { d.misszip ||= {}; const k = level + ' ' + (g.state || '') + ' ' + g.zip; d.misszip[k] = (d.misszip[k] || 0) + 1; } }
+    logAddr(req, { a: g.matched || address, zip: g.zip, st: g.state, level, provs: providers.map(p => p.name).join(', ') });
     res.json({ found: true, matched: g.matched, zip: g.zip, state: g.state, level, providers });
   } catch (e) {
     console.error('check failed', e.message);
@@ -253,7 +270,7 @@ app.post('/api/referral', async (req, res) => {
 
 
 // ---------- visitor sessions (from /t.js) ----------
-const STEPS = [['view','Landed on the site'],['engaged','Scrolled or interacted'],['addr_focus','Clicked the address box'],['addr_typed','Typed an address'],['check_submit','Pressed "Check my address"'],['check_result','Saw their result'],['name_focus','Started the contact form'],['phone_focus','Clicked the phone field'],['consent_on','Checked the consent box'],['lead_submit','Pressed "Get my confirmed options"'],['lead_ok','Became a lead']];
+const STEPS = [['view','Landed on the site'],['engaged','Scrolled or interacted'],['addr_focus','Clicked the address box'],['addr_typed','Typed an address'],['check_submit','Pressed "Check my address"'],['check_result','Saw their result'],['name_focus','Started the contact form'],['phone_focus','Clicked the phone field'],['consent_on','Checked the consent box'],['lead_submit','Pressed the submit button'],['lead_ok','Became a lead']];
 const sessIdx = new Map(stats.sessions.map(x => [x.id, x]));
 function uaInfo(ua) {
   const os = /iphone|ipad|ipod/i.test(ua) ? 'iOS' : /android/i.test(ua) ? 'Android' : /mac os x/i.test(ua) ? 'Mac' : /windows/i.test(ua) ? 'Windows' : /cros/i.test(ua) ? 'ChromeOS' : /linux/i.test(ua) ? 'Linux' : 'Other';
@@ -318,6 +335,14 @@ const STATES_HTML = `<p style="color:#fff;font-weight:700;margin-top:14px">Fiber
 const origin = req => (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
 app.set('trust proxy', true);
 
+const PLANS = {
+  att: { from: 35, tiers: [['300 Mbps', 35], ['500 Mbps', 50], ['1 Gig', 60]], note: '12-month promo prices with AutoPay & paperless bill' },
+  vz: { from: 30, tiers: [['300 Mbps', 30], ['1 Gig', 80], ['2 Gig', 90]], note: 'with Auto Pay' },
+  fr: { from: 44.99, tiers: [['500 Mbps', 44.99], ['1 Gig', 64.99], ['2 Gig', 79.99]], note: 'with AutoPay & paperless bill' },
+  kn: { from: 39.99 }, bs: { from: 49 }, qf: { from: 50 }, fi: { from: 50 }, bp: { from: 40 }, tg: { from: 89 }, rp: { from: 40 }, w3: { from: 60 },
+};
+const money = n => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+const UPDATED = 'December 2026';
 const ALL_KEYS = ['kn','bs','vz','att','fr','qf','fi','bp','tg','rp','w3','pb'];
 const SHORT = { kn: ['Kinetic'], bs: ['Brightspeed'], vz: ['Verizon Fios'], att: ['AT&T Fiber'], fr: ['Frontier'], qf: ['Quantum Fiber'], fi: ['Fidium'], bp: ['Bluepeak'], tg: ['Ting'], rp: ['Ripple'], w3: ['Wire3'], pb: ['Point Broadband', 'Clearwave'] };
 // Provider logos (official files from each provider's own site). Display-only; names stay as alt text.
@@ -348,7 +373,7 @@ function render(req, o) {
     CITY: o.city || '', STRIP: stripHtml(o.strip || ALL_KEYS, o.stripLabel || 'Networks we check'), SCHEMA: o.schema ? `<script type="application/ld+json">${JSON.stringify(o.schema).replace(/</g, '\\u003c')}</script>` : '',
     STATES: STATES_HTML, REPNAME: esc(process.env.REP_NAME || 'Aidan'), REPTITLE: esc(process.env.REP_TITLE || 'Founder, MyFiberCheck'),
   };
-  return TPL.replace(/\{\{(TITLE|DESC|H1|LEDE|CANON|ROBOTS|CITY|SCHEMA|STATES|STRIP|REPNAME|REPTITLE)\}\}/g, (_, k) => k === 'H1' ? esc(v.H1).replace(/(your (?:[^.?]* )?address[.?]?)/i, '<span class="hl">$1</span>') : (k === 'TITLE' || k === 'DESC' || k === 'LEDE' || k === 'CANON') ? esc(v[k]) : v[k]);
+  return TPL.replace(/\{\{(TITLE|DESC|H1|LEDE|CANON|ROBOTS|CITY|SCHEMA|STATES|STRIP|REPNAME|REPTITLE)\}\}/g, (_, k) => k === 'H1' ? esc(v.H1).replace(/(your (?:[^.?]* )?address[.?]?)/i, '<span class="hl">$1</span>').replace(/^(Fiber internet in )(.+)$/, '$1<span class="hl">$2</span>') : (k === 'TITLE' || k === 'DESC' || k === 'LEDE' || k === 'CANON') ? esc(v[k]) : v[k]);
 }
 
 app.get('/', (req, res) => res.send(render(req, {
@@ -358,6 +383,45 @@ app.get('/', (req, res) => res.send(render(req, {
   h1: 'Find fiber internet at your address.',
   lede: 'Check participating fiber networks at your address for free. See preliminary results instantly and get confirmed options from our team.',
 })));
+
+// ---------- AT&T Fiber availability guide (matches "att fiber availability" searches) ----------
+const ATT_CITIES = cities.filter(c => c.homes >= INDEX_MIN && STATES[c.st]).map(c => ({ c, n: (c.providers.find(p => p[0] === 'att') || [0, 0])[1] })).filter(x => x.n > 0).sort((a, b) => b.n - a.n);
+const ATT_STATES = [...ATT_CITIES.reduce((m, x) => m.set(x.c.st, (m.get(x.c.st) || 0) + x.n), new Map())].sort((a, b) => b[1] - a[1]);
+app.get('/att-fiber-availability', (req, res) => {
+  const fl = ATT_CITIES.filter(x => x.c.st === 'FL').slice(0, 24), top = ATT_CITIES.slice(0, 30);
+  const li = x => `<li><a href="/fiber-internet/${x.c.st.toLowerCase()}/${x.c.slug}">${esc(x.c.name.replace(/ city \(balance\)/i, '').replace(/\/.*$/, ''))}, ${x.c.st}</a></li>`;
+  const faq = [
+    ['How do I check if AT&T Fiber is available at my address?', 'Enter your home address in the checker above. We look up whether AT&T reports fiber service at your address on the FCC National Broadband Map, then our team confirms it with AT&T and texts you the plans actually available. It’s free and takes about 10 seconds.'],
+    ['Why does AT&T Fiber show on my street but not my house?', 'Fiber is built street by street and building by building, so neighbors can have different options. Map data can also lag new construction. That’s why we confirm your exact address before you sign up.'],
+    ['How much does AT&T Fiber cost?', `AT&T’s public offers start at ${PLANS.att.tiers.map(([sp, pz]) => `${money(pz)}/mo for ${sp}`).join(', ')} (${PLANS.att.note}). Prices and promotions vary by address; our team confirms yours.`],
+    ['What if AT&T Fiber isn’t available at my address?', 'You may still have other fiber networks, or AT&T Internet Air, AT&T’s 5G home internet, from $55/mo where wireless coverage allows. Check your address and we’ll show every option we can find.'],
+    ['Is MyFiberCheck part of AT&T?', 'No. MyFiberCheck is operated by Quota, an independent fiber sales company. We check availability across several fiber networks, including AT&T, and may be paid when you sign up through us.'],
+  ];
+  const city = `<section class="city">
+<h2>Is AT&amp;T Fiber available at my address?</h2>
+<p class="body">AT&amp;T reports fiber service to millions of homes, but coverage changes from one street to the next. The checker above looks up your exact address in FCC National Broadband Map data (June 2026) and shows whether AT&amp;T Fiber and other fiber networks report service there. If it does, our team confirms it and texts you your real plans and prices.</p>
+<h3 style="font-size:20px;margin:28px 0 8px">AT&amp;T Fiber plans</h3>
+<table><thead><tr><th>Plan</th><th>Starting price</th></tr></thead><tbody>${PLANS.att.tiers.map(([sp, pz]) => `<tr><td><strong>Internet ${esc(sp.replace(' Mbps', ''))}</strong> (${esc(sp)})</td><td>${money(pz)}/mo</td></tr>`).join('')}</tbody></table>
+<p class="src" style="color:#4A5D70">From AT&amp;T’s public offers, ${esc(PLANS.att.note)}, checked ${UPDATED}. Faster plans may be available at your address.</p>
+<h3 style="font-size:20px;margin:28px 0 8px">Where AT&amp;T Fiber is available in Florida</h3>
+<ul class="links">${fl.map(li).join('')}</ul>
+<h3 style="font-size:20px;margin:28px 0 8px">Top AT&amp;T Fiber cities nationwide</h3>
+<ul class="links">${top.map(li).join('')}</ul>
+<p class="body">AT&amp;T reports the most fiber coverage in ${ATT_STATES.slice(0, 6).map(([st]) => `<a href="/fiber-internet/${st.toLowerCase()}">${esc(STATES[st])}</a>`).join(', ')}.</p>
+<p class="ccta"><a class="cta" href="#addr">Check AT&amp;T Fiber at my address →</a></p>
+<h3 style="font-size:20px;margin:32px 0 0">AT&amp;T Fiber questions</h3>
+<div class="faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
+<p class="src" style="color:#4A5D70">AT&amp;T and AT&amp;T Fiber are trademarks of AT&amp;T Intellectual Property. MyFiberCheck is not affiliated with AT&amp;T. Updated ${UPDATED}.</p>
+</section>`;
+  res.send(render(req, {
+    title: 'AT&T Fiber Availability: Check Your Address Free (2026) | MyFiberCheck',
+    desc: 'Is AT&T Fiber available at your address? Check free in 10 seconds, see AT&T Fiber plans from $35/mo, and get your confirmed options by text.',
+    h1: 'Check AT&T Fiber at your address.',
+    lede: 'See if AT&T Fiber and other fiber networks report service at your home. Free, about 10 seconds, and we confirm your real plans by text.',
+    city, strip: ['att'], stripLabel: 'Checking AT&T Fiber and other networks',
+    schema: { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+  }));
+});
 
 app.get('/fiber-internet/:st', (req, res, next) => {
   const st = req.params.st.toUpperCase(), m = byState.get(st);
@@ -394,23 +458,35 @@ app.get('/fiber-internet/:st/:slug', (req, res, next) => {
   const names = c.providers.map(p => pname(p[0]));
   const listStr = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
   const nearby = c.nearby.map(s => byState.get(st).get(s)).filter(Boolean);
+  const priced = c.providers.filter(([k]) => PLANS[k]);
+  const tiered = c.providers.filter(([k]) => PLANS[k] && PLANS[k].tiers);
   const faq = [
     [`Is fiber internet available in ${place}?`, `Yes, in many parts of ${c.name}. Fiber providers we check report service to at least ${num(c.homes)} homes in and around ${c.name}, according to FCC National Broadband Map data. Coverage changes street by street, so check your exact address.`],
     [`Which fiber providers serve ${c.name}?`, `${listStr} ${names.length > 1 ? 'report' : 'reports'} fiber service in the ${c.name} area. ${pname(k0)} covers the most homes (about ${num(n0)}).`],
     [`What is the fastest fiber internet in ${c.name}?`, `${pname(fastest[0])} reports plans up to ${spd(fastest[2])} in the ${c.name} area. Actual speeds and pricing depend on your address and the plan you choose.`],
+    ...c.providers.slice(0, 3).map(([k, n]) => [`Is ${pname(k)} available in ${c.name}?`, `${pname(k)} reports fiber service to about ${num(n)} homes in and around ${c.name}${PLANS[k] ? `, with plans starting around ${money(PLANS[k].from)}/mo` : ''}. It isn't available on every street, so check your exact address to see if ${pname(k)} reaches your home.`]),
+    ...(priced.length ? [[`How much does fiber internet cost in ${c.name}?`, `Starting prices from providers' public offers: ${priced.map(([k]) => `${pname(k)} from ${money(PLANS[k].from)}/mo`).join(', ')}. Prices usually require AutoPay and can vary by address and promotion; our team confirms yours before you sign up.`]] : []),
+    [`Is fiber better than cable internet in ${c.name}?`, `Fiber usually offers the same speed for uploads and downloads, lower lag and more consistent speeds at busy times, which helps with video calls, gaming and working from home. Cable upload speeds are usually much lower. If fiber reaches your street in ${c.name}, it's typically the faster choice.`],
   ];
   const city = `<section class="city">
 <h2>Fiber internet in ${esc(place)}</h2>
 <p class="body">Fiber providers we check report service to at least <strong>${num(c.homes)} homes</strong> in and around ${esc(c.name)}. ${esc(pname(k0))} covers the most, and ${esc(pname(fastest[0]))} offers the fastest plans, up to ${spd(fastest[2])}. Availability changes from one street to the next, so the only way to know for sure is to check your address.</p>
 <table><thead><tr><th>Provider</th><th>Homes with fiber reported</th><th>Top speed</th></tr></thead><tbody>${c.providers.map(([k, n, d]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${num(n)}</td><td>up to ${spd(d)}</td></tr>`).join('')}</tbody></table>
-<p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Counts are homes in and near ${esc(c.name)} where each provider reports fiber.</p>
-${faq.map(([q, a]) => `<div class="q"><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}
+<p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Counts are homes in and near ${esc(c.name)} where each provider reports fiber. Updated ${UPDATED}.</p>
+${priced.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber plans and prices in ${esc(c.name)}</h3>
+<table><thead><tr><th>Provider</th><th>Plans</th></tr></thead><tbody>${priced.map(([k]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${PLANS[k].tiers ? PLANS[k].tiers.map(([sp, pz]) => `${sp} ${money(pz)}/mo*`).join(' · ') : `from ${money(PLANS[k].from)}/mo*`}</td></tr>`).join('')}</tbody></table>
+<p class="src" style="color:#4A5D70">*Starting prices from each provider's public offers${tiered.length ? ` (${tiered.map(([k]) => `${pname(k)}: ${PLANS[k].note}`).join('; ')})` : ''}, checked ${UPDATED}. Plans and promotions vary by address; our team confirms yours before you sign up.${c.providers.some(p => p[0] === 'att') ? ' <a href="/att-fiber-availability">How to check AT&amp;T Fiber availability</a>' : ''}</p>` : ''}
+<h3 style="font-size:20px;margin:28px 0 8px">No fiber on your street yet?</h3>
+<p class="body">Fiber in ${esc(c.name)} is still expanding street by street. If it hasn't reached you, 5G home internet can be a fast option: AT&amp;T Internet Air (from $55/mo) and Verizon 5G Home (from $35/mo with a Verizon phone plan) depend on wireless coverage at your address. Check your address and we'll tell you what's available.</p>
+<p class="ccta"><a class="cta" href="#addr">Check your ${esc(c.name)} address →</a></p>
+<h3 style="font-size:20px;margin:32px 0 0">${esc(c.name)} fiber questions</h3>
+<div class="faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
 ${nearby.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber near ${esc(c.name)}</h3><ul class="links">${nearby.map(n => `<li><a href="/fiber-internet/${st.toLowerCase()}/${n.slug}">${esc(n.name)}</a></li>`).join('')}<li><a href="/fiber-internet/${st.toLowerCase()}">All ${esc(S)} cities</a></li></ul>` : ''}
 </section>`;
   res.send(render(req, {
-    title: `Fiber Internet in ${place}: Providers & Availability (2026) | MyFiberCheck`,
+    title: `Fiber Internet in ${place}: ${names[0]}${names.length > 1 ? ' & More' : ''} (2026)`,
     desc: `${names.length} fiber provider${names.length > 1 ? 's' : ''} report service in ${place}, with plans up to ${spd(fastest[2])}. Check fiber availability at your exact ${c.name} address for free.`,
-    h1: `Find fiber internet at your ${c.name} address.`,
+    h1: `Fiber internet in ${place}.`,
     lede: `${names.length > 1 ? `${names.length} fiber providers report` : `${names[0]} reports`} service in ${c.name}. Check your exact address for free and see preliminary results instantly.`,
     city, noindex: c.homes < INDEX_MIN, strip: c.providers.map(p => p[0]), stripLabel: `Fiber providers in ${c.name}`,
     schema: [
@@ -429,7 +505,7 @@ app.get('/stats', (req, res) => {
   // opening this page marks the device as yours so your own visits stop counting
   res.cookie('mfc_owner', '1', { maxAge: 365 * 864e5, httpOnly: true, sameSite: 'lax', secure: true });
   if (req.query.exclude) { stats.excluded = [...new Set([...(stats.excluded || []), ...String(req.query.exclude).split(',').map(v => v.trim()).filter(Boolean)])]; dirty = true; return res.redirect('/stats?key=' + encodeURIComponent(req.query.key)); }
-  if (req.query.export === '1') return res.json({ days: stats.days, sessions: stats.sessions, excluded: stats.excluded || [] });
+  if (req.query.export === '1') return res.json({ days: stats.days, sessions: stats.sessions, excluded: stats.excluded || [], addrs: stats.addrs || [] });
   const days = Object.keys(stats.days).sort().reverse().slice(0, 30);
   const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
   const U = d => (d.uniq || []).length;
@@ -493,6 +569,7 @@ ${owner ? '<span class="ok">✓ This device is excluded from the stats</span>' :
 <h2>What people's checks found</h2><table><tr><th>Result</th><th>Checks (30 days)</th></tr>${[['exact','Fiber reported at the address'],['nearby','Fiber reported next door'],['none','Nothing on the map (manual check)']].map(([k,l]) => `<tr><td>${l}</td><td>${days.reduce((n, d) => n + ((stats.days[d].results || {})[k] || 0), 0)}</td></tr>`).join('')}</table>
 <h2>Providers found in checks</h2><table><tr><th>Provider</th><th>Times found (30 days)</th></tr>${sumMap('provs').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</table>
 <h2>No-fiber and nearby results by ZIP</h2><p class="note" style="margin-bottom:10px">ZIP only, no street addresses. Use this to spot-check the FCC map: if one ZIP keeps coming up, check a few addresses there with the provider.</p><table><tr><th>Result · state · ZIP</th><th>Checks (30 days)</th></tr>${sumMap('misszip').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</table>
+<h2>Address checks</h2><p class="note" style="margin-bottom:10px">Every address checked in this range (latest 200). No names or numbers: visitors only give those if they submit. Kept ${ADDR_DAYS} days.</p><table><tr><th>When (ET)</th><th>Address</th><th>Result</th><th>Providers</th><th>From</th></tr>${(stats.addrs || []).filter(a => !rng.days || rng.days.includes(dk(a.t))).slice(0, 200).map(a => `<tr><td>${esc(new Date(a.t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(a.a)}</td><td>${esc(a.level)}</td><td>${esc(a.provs || '–')}</td><td>${esc(a.src)}${a.page !== '/' ? ' · ' + esc(a.page) : ''}</td></tr>`).join('') || '<tr><td colspan="5">–</td></tr>'}</table>
 <h2>Checks by state</h2><table><tr><th>State</th><th>Checks (30 days)</th></tr>${sumMap('states').map(([k, v]) => `<tr><td>${esc(STATES[k] || k)}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</table>
 <h2>Crawlers (not counted as visitors)</h2><p class="note" style="margin-bottom:10px">Google and Bing reading your pages is how search traffic starts. ${days.reduce((n, d) => n + Object.keys(stats.days[d].gpages || {}).length, 0)} page-visits by Google in the last 30 days.</p><table><tr><th>Crawler</th><th>Page hits (30 days)</th><th>Today</th></tr>${sumMap('bots').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td><td>${(td.bots || {})[k] || 0}</td></tr>`).join('') || '<tr><td colspan="3">–</td></tr>'}</table>
 </main>`);
@@ -503,7 +580,7 @@ app.get(`/${INDEXNOW_KEY}.txt`, (req, res) => res.type('text/plain').send(INDEXN
 app.get('/robots.txt', (req, res) => PREVIEW ? res.type('text/plain').send('User-agent: *\nDisallow: /\n') : res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /stats\nSitemap: ${origin(req)}/sitemap.xml\n`));
 // Sitemap: lastmod = when this version of the site was deployed
 const DEPLOYED = new Date().toISOString().slice(0, 10);
-const sitemapUrls = o => [`${o}/`, `${o}/about`, ...[...byState.keys()].filter(st => STATES[st]).map(st => `${o}/fiber-internet/${st.toLowerCase()}`),
+const sitemapUrls = o => [`${o}/`, `${o}/about`, `${o}/att-fiber-availability`, ...[...byState.keys()].filter(st => STATES[st]).map(st => `${o}/fiber-internet/${st.toLowerCase()}`),
     ...cities.filter(c => c.homes >= INDEX_MIN && STATES[c.st]).map(c => `${o}/fiber-internet/${c.st.toLowerCase()}/${c.slug}`)];
 app.get('/sitemap.xml', (req, res) => {
   const o = origin(req), d = DEPLOYED, urls = sitemapUrls(o);
