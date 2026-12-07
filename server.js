@@ -22,6 +22,15 @@ const STATS_FILE = path.join(STATS_DIR, 'stats.json');
 let stats = { days: {} };
 try { stats = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8')); } catch {}
 if (stats.v !== 2) stats = { v: 2, days: {}, recent: [] };
+// One-time fix: the Nov 27 (referral page) and Nov 28 (homepage) leads were the owner's own tests.
+stats.fixes ||= [];
+if (!stats.fixes.includes('test-leads-1127-1128')) {
+  for (const day of ['2026-11-27', '2026-11-28']) { const d = stats.days[day]; if (!d || !d.leads) continue; d.leads--; for (const g of [d.pages, d.sources]) for (const v of Object.values(g || {})) if (v.leads) { v.leads--; break; } }
+  stats.fixes.push('test-leads-1127-1128');
+}
+// Address checks are kept 90 days, then deleted (see privacy policy).
+const ADDR_DAYS = 90;
+stats.addrs = (stats.addrs || []).filter(a => Date.now() - a.t < ADDR_DAYS * 864e5);
 stats.sessions ||= []; // v2: only real (JS-running, non-owner) visitors counted
 let dirty = false;
 setInterval(() => { if (!dirty) return; try { fs.mkdirSync(STATS_DIR, { recursive: true }); fs.writeFileSync(STATS_FILE, JSON.stringify(stats)); dirty = false; } catch (e) { console.error('stats save', e.message); } }, 30000).unref();
@@ -111,12 +120,19 @@ async function geocode(address, hint) {
   return g;
 }
 
+// Saves the address someone checked (no name, phone or email: we don't have those unless they submit).
+function logAddr(req, o) {
+  if (isOwner(req) || BOT.test(req.get('user-agent') || '')) return;
+  stats.addrs ||= []; stats.addrs.unshift({ t: Date.now(), ...o, page: pageKey(req.body?.page), src: String(req.body?.source || 'direct').slice(0, 60) });
+  const cut = Date.now() - ADDR_DAYS * 864e5; while (stats.addrs.length && (stats.addrs.length > 5000 || stats.addrs.at(-1).t < cut)) stats.addrs.pop();
+  dirty = true;
+}
 app.post('/api/check', async (req, res) => {
   const address = String(req.body?.address || '').trim().slice(0, 200);
   if (address.length < 5) return res.status(400).json({ error: 'Please enter your street address.' });
   try {
     const g = await geocode(address, req.body?.hint);
-    if (!g) { const d = stats.days[today()]; if (d && !isOwner(req)) d.results.unplaced = (d.results.unplaced || 0) + 1; return res.json({ found: false }); }
+    if (!g) { const d = stats.days[today()]; if (d && !isOwner(req)) d.results.unplaced = (d.results.unplaced || 0) + 1; logAddr(req, { a: address, level: 'not found' }); return res.json({ found: false }); }
     let { level, rows } = lookup(g.lat, g.lng);
     if (g.via === 'pick-street' && level === 'exact') level = 'nearby'; // street-level location only, so never claim the exact house
     const providers = rows
@@ -124,6 +140,7 @@ app.post('/api/check', async (req, res) => {
       .map(([k, down]) => ({ name: cov.isps[k], down }));
     bump('checks', pageKey(req.body?.page), String(req.body?.source || 'direct').slice(0, 60), req);
     const d = stats.days[today()]; if (d && !isOwner(req)) { d.results[level] = (d.results[level] || 0) + 1; d.states ||= {}; if (g.state) d.states[g.state] = (d.states[g.state] || 0) + 1; d.provs ||= {}; for (const p of providers) d.provs[p.name] = (d.provs[p.name] || 0) + 1; if (level !== 'exact' && g.zip) { d.misszip ||= {}; const k = level + ' ' + (g.state || '') + ' ' + g.zip; d.misszip[k] = (d.misszip[k] || 0) + 1; } }
+    logAddr(req, { a: g.matched || address, zip: g.zip, st: g.state, level, provs: providers.map(p => p.name).join(', ') });
     res.json({ found: true, matched: g.matched, zip: g.zip, state: g.state, level, providers });
   } catch (e) {
     console.error('check failed', e.message);
@@ -356,7 +373,7 @@ function render(req, o) {
     CITY: o.city || '', STRIP: stripHtml(o.strip || ALL_KEYS, o.stripLabel || 'Networks we check'), SCHEMA: o.schema ? `<script type="application/ld+json">${JSON.stringify(o.schema).replace(/</g, '\\u003c')}</script>` : '',
     STATES: STATES_HTML, REPNAME: esc(process.env.REP_NAME || 'Aidan'), REPTITLE: esc(process.env.REP_TITLE || 'Founder, MyFiberCheck'),
   };
-  return TPL.replace(/\{\{(TITLE|DESC|H1|LEDE|CANON|ROBOTS|CITY|SCHEMA|STATES|STRIP|REPNAME|REPTITLE)\}\}/g, (_, k) => k === 'H1' ? esc(v.H1).replace(/(your (?:[^.?]* )?address[.?]?)/i, '<span class="hl">$1</span>') : (k === 'TITLE' || k === 'DESC' || k === 'LEDE' || k === 'CANON') ? esc(v[k]) : v[k]);
+  return TPL.replace(/\{\{(TITLE|DESC|H1|LEDE|CANON|ROBOTS|CITY|SCHEMA|STATES|STRIP|REPNAME|REPTITLE)\}\}/g, (_, k) => k === 'H1' ? esc(v.H1).replace(/(your (?:[^.?]* )?address[.?]?)/i, '<span class="hl">$1</span>').replace(/^(Fiber internet in )(.+)$/, '$1<span class="hl">$2</span>') : (k === 'TITLE' || k === 'DESC' || k === 'LEDE' || k === 'CANON') ? esc(v[k]) : v[k]);
 }
 
 app.get('/', (req, res) => res.send(render(req, {
@@ -399,7 +416,7 @@ app.get('/att-fiber-availability', (req, res) => {
   res.send(render(req, {
     title: 'AT&T Fiber Availability: Check Your Address Free (2026) | MyFiberCheck',
     desc: 'Is AT&T Fiber available at your address? Check free in 10 seconds, see AT&T Fiber plans from $35/mo, and get your confirmed options by text.',
-    h1: 'Check AT&T Fiber availability at your address.',
+    h1: 'Check AT&T Fiber at your address.',
     lede: 'See if AT&T Fiber and other fiber networks report service at your home. Free, about 10 seconds, and we confirm your real plans by text.',
     city, strip: ['att'], stripLabel: 'Checking AT&T Fiber and other networks',
     schema: { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
@@ -469,7 +486,7 @@ ${nearby.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber near ${esc
   res.send(render(req, {
     title: `Fiber Internet in ${place}: ${names[0]}${names.length > 1 ? ' & More' : ''} (2026)`,
     desc: `${names.length} fiber provider${names.length > 1 ? 's' : ''} report service in ${place}, with plans up to ${spd(fastest[2])}. Check fiber availability at your exact ${c.name} address for free.`,
-    h1: `Find fiber internet at your ${c.name} address.`,
+    h1: `Fiber internet in ${place}.`,
     lede: `${names.length > 1 ? `${names.length} fiber providers report` : `${names[0]} reports`} service in ${c.name}. Check your exact address for free and see preliminary results instantly.`,
     city, noindex: c.homes < INDEX_MIN, strip: c.providers.map(p => p[0]), stripLabel: `Fiber providers in ${c.name}`,
     schema: [
@@ -488,7 +505,7 @@ app.get('/stats', (req, res) => {
   // opening this page marks the device as yours so your own visits stop counting
   res.cookie('mfc_owner', '1', { maxAge: 365 * 864e5, httpOnly: true, sameSite: 'lax', secure: true });
   if (req.query.exclude) { stats.excluded = [...new Set([...(stats.excluded || []), ...String(req.query.exclude).split(',').map(v => v.trim()).filter(Boolean)])]; dirty = true; return res.redirect('/stats?key=' + encodeURIComponent(req.query.key)); }
-  if (req.query.export === '1') return res.json({ days: stats.days, sessions: stats.sessions, excluded: stats.excluded || [] });
+  if (req.query.export === '1') return res.json({ days: stats.days, sessions: stats.sessions, excluded: stats.excluded || [], addrs: stats.addrs || [] });
   const days = Object.keys(stats.days).sort().reverse().slice(0, 30);
   const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
   const U = d => (d.uniq || []).length;
@@ -552,6 +569,7 @@ ${owner ? '<span class="ok">✓ This device is excluded from the stats</span>' :
 <h2>What people's checks found</h2><table><tr><th>Result</th><th>Checks (30 days)</th></tr>${[['exact','Fiber reported at the address'],['nearby','Fiber reported next door'],['none','Nothing on the map (manual check)']].map(([k,l]) => `<tr><td>${l}</td><td>${days.reduce((n, d) => n + ((stats.days[d].results || {})[k] || 0), 0)}</td></tr>`).join('')}</table>
 <h2>Providers found in checks</h2><table><tr><th>Provider</th><th>Times found (30 days)</th></tr>${sumMap('provs').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</table>
 <h2>No-fiber and nearby results by ZIP</h2><p class="note" style="margin-bottom:10px">ZIP only, no street addresses. Use this to spot-check the FCC map: if one ZIP keeps coming up, check a few addresses there with the provider.</p><table><tr><th>Result · state · ZIP</th><th>Checks (30 days)</th></tr>${sumMap('misszip').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</table>
+<h2>Address checks</h2><p class="note" style="margin-bottom:10px">Every address checked in this range (latest 200). No names or numbers: visitors only give those if they submit. Kept ${ADDR_DAYS} days.</p><table><tr><th>When (ET)</th><th>Address</th><th>Result</th><th>Providers</th><th>From</th></tr>${(stats.addrs || []).filter(a => !rng.days || rng.days.includes(dk(a.t))).slice(0, 200).map(a => `<tr><td>${esc(new Date(a.t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(a.a)}</td><td>${esc(a.level)}</td><td>${esc(a.provs || '–')}</td><td>${esc(a.src)}${a.page !== '/' ? ' · ' + esc(a.page) : ''}</td></tr>`).join('') || '<tr><td colspan="5">–</td></tr>'}</table>
 <h2>Checks by state</h2><table><tr><th>State</th><th>Checks (30 days)</th></tr>${sumMap('states').map(([k, v]) => `<tr><td>${esc(STATES[k] || k)}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</table>
 <h2>Crawlers (not counted as visitors)</h2><p class="note" style="margin-bottom:10px">Google and Bing reading your pages is how search traffic starts. ${days.reduce((n, d) => n + Object.keys(stats.days[d].gpages || {}).length, 0)} page-visits by Google in the last 30 days.</p><table><tr><th>Crawler</th><th>Page hits (30 days)</th><th>Today</th></tr>${sumMap('bots').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td><td>${(td.bots || {})[k] || 0}</td></tr>`).join('') || '<tr><td colspan="3">–</td></tr>'}</table>
 </main>`);
