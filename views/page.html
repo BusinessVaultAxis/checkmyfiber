@@ -483,8 +483,18 @@ addrIn.addEventListener('input', () => {
     try {
       let d = scache.get(q);
       if (!d) { if (ctl) ctl.abort(); ctl = new AbortController();
-        const r = await fetch('https://photon.komoot.io/api/?limit=10&lang=en&layer=house&layer=street&bbox=-170,18,-65,72&q=' + encodeURIComponent(q), { signal: ctl.signal });
-        d = await r.json(); scache.set(q, d); }
+        const my = ctl, qs = 'limit=10&lang=en&layer=house&layer=street&bbox=-170,18,-65,72&q=' + encodeURIComponent(q);
+        // Direct to Photon first (fastest). If it errors or takes over 2.5s, retry through our own server, and log why.
+        const get = async (url, ms) => { const t = setTimeout(() => my.abort(), ms); try { const r = await fetch(url, { signal: my.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); } finally { clearTimeout(t); } };
+        try { d = await get('https://photon.komoot.io/api/?' + qs, 2500); }
+        catch (err) {
+          if (ctl !== my) return; // a newer keystroke replaced this request
+          T('suggest_fail', { why: String(err && (err.name === 'AbortError' ? 'slow' : err.message)).slice(0, 40) }, true);
+          ctl = new AbortController(); const my2 = ctl; const t2 = setTimeout(() => my2.abort(), 4000);
+          try { const r2 = await fetch('/api/suggest?' + qs, { signal: my2.signal }); d = r2.ok ? await r2.json() : null; } catch { d = null; } finally { clearTimeout(t2); }
+          if (!d) { T('suggest_fail', { why: 'backup failed' }); return closeS(); }
+        }
+        scache.set(q, d); }
       const num = (q.match(/^\s*(\d+[a-z]?)\b/i) || [])[1];
       const words = q.replace(/^\s*\d+[a-z]?\s*/i, '').toLowerCase().split(/[\s,]+/).filter(w => w.length >= 3 && !/^(st|street|ave|avenue|rd|road|way|dr|drive|ln|lane|ct|court|blvd|cir|pl|apt|unit)$/.test(w));
       const key = words[0] || '';
@@ -497,6 +507,7 @@ addrIn.addEventListener('input', () => {
         return { line1: num + ' ' + street, line2: place(p), lat: p._lat, lng: p._lng, zip: p.postcode, state: p.state, approx: true };
       }).filter(Boolean)
         .map(x => ({ ...x, full: x.line1 + ', ' + x.line2 })).filter((x, i, a) => a.findIndex(y => y.full === x.full) === i).slice(0, 5);
+      if (!items.length) T('suggest_empty', null, true);
       if (!items.length || addrIn.value.trim() !== q || document.activeElement !== addrIn || $('checkBtn').disabled) return closeS();
       sugg.innerHTML = '';
       items.forEach((x, i) => { const li = document.createElement('li'); li.role = 'option'; li.id = 'opt' + i; li.textContent = x.line1 + ' '; const sp = document.createElement('span'); sp.textContent = x.line2; li.appendChild(sp); li.addEventListener('mousedown', e => { e.preventDefault(); pick(i); }); sugg.appendChild(li); });
