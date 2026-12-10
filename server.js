@@ -531,7 +531,10 @@ app.get('/stats', (req, res) => {
   const ss = all.filter(inRange);
   const evHas = (x, k) => x.ev.some(([, n]) => n.split(':')[0] === k);
   const reached = (x, k) => { if (k === 'view') return true; const i = STEPS.findIndex(s => s[0] === k); return STEPS.slice(i).some(([kk]) => evHas(x, kk)) || (k === 'engaged' && x.ev.length > 0); };
-  const human = x => !x.auto && (x.ev.length > 0 || x.secs >= 5);
+  // Automated: flagged by the browser, or a Linux desktop that stayed 0 seconds and did nothing but load
+  // (no typing, checks, taps or form). Anyone who interacts at all is never counted as automated.
+  const isBot = x => x.auto || (x.os === 'Linux' && x.device === 'desktop' && x.secs === 0 && x.ev.every(([, n]) => n === 'engaged'));
+  const human = x => !isBot(x) && (x.ev.length > 0 || x.secs >= 5);
   const hs = ss.filter(human);
   const funnelRows = STEPS.map(([k, l], i) => { const n = hs.filter(x => reached(x, k)).length; return { k, l, n }; });
   const funnel = funnelRows.map((r, i) => { const prev = i ? funnelRows[i - 1].n : r.n; const drop = i && prev ? Math.round(100 * (prev - r.n) / prev) : 0;
@@ -541,7 +544,7 @@ app.get('/stats', (req, res) => {
   const dur = s => s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's';
   const tzName = tz => ({ 'America/New_York': 'Eastern', 'America/Detroit': 'Eastern', 'America/Chicago': 'Central', 'America/Denver': 'Mountain', 'America/Boise': 'Mountain', 'America/Phoenix': 'Arizona', 'America/Los_Angeles': 'Pacific', 'America/Anchorage': 'Alaska', 'Pacific/Honolulu': 'Hawaii' }[tz] || tz || '?');
   const journeys = ss.slice(0, 50).map(x => `<tr class="${x.ev.some(([, n]) => n === 'lead_ok') ? 'lead' : ''}">
-<td>${fmtT(x.start)}</td><td>${human(x) ? '<span class="h">Person</span>' : x.auto ? '<span class="b">Automated</span>' : '<span class="u">Unconfirmed</span>'}</td>
+<td>${fmtT(x.start)}</td><td>${human(x) ? '<span class="h">Person</span>' : isBot(x) ? '<span class="b">Automated</span>' : '<span class="u">Unconfirmed</span>'}</td>
 <td>${esc(x.pages.join(' → '))}</td><td>${esc(x.utm && x.utm.c ? x.source + ' / ' + x.utm.c : x.source)}${x.refHost && x.refHost !== x.source ? `<br><small>${esc(x.refHost)}</small>` : ''}</td>
 <td>${esc(x.loc || tzName(x.tz))}<br><small>${esc(x.lang)}</small></td><td>${x.device} · ${esc(x.br)} · ${esc(x.os)}<br><small>${esc(x.scr)}${x.newVisit ? ' · new' : ' · returning'}</small></td>
 <td>${dur(x.secs)}<br><small>${x.scroll}% scrolled</small></td><td>${esc(furthest(x))}</td>
