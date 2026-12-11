@@ -64,6 +64,8 @@ function srcOf(req) {
 const pageKey = p => String(p || '/').split('?')[0].slice(0, 120);
 
 const app = express();
+// One URL per page: /page/ -> /page (301), keeping any ?query. Without this, slash versions load as duplicate pages.
+app.use((req, res, next) => { if (req.path.length > 1 && req.path.endsWith('/') && (req.method === 'GET' || req.method === 'HEAD')) { const q = req.url.slice(req.path.length); return res.redirect(301, req.path.replace(/\/+$/, '') + q); } next(); });
 app.disable('x-powered-by');
 // PREVIEW=1: isolated redesign preview. Never indexed, never delivers leads.
 const PREVIEW = process.env.PREVIEW === '1';
@@ -127,6 +129,18 @@ function logAddr(req, o) {
   const cut = Date.now() - ADDR_DAYS * 864e5; while (stats.addrs.length && (stats.addrs.length > 5000 || stats.addrs.at(-1).t < cut)) stats.addrs.pop();
   dirty = true;
 }
+// Backup route for address suggestions when the visitor's browser can't reach Photon directly.
+const sugCache = new Map();
+app.get('/api/suggest', async (req, res) => {
+  const q = String(req.query.q || '').slice(0, 120); if (q.length < 4) return res.json({ features: [] });
+  if (sugCache.has(q)) return res.json(sugCache.get(q));
+  try {
+    const u = 'https://photon.komoot.io/api/?limit=10&lang=en&layer=house&layer=street&bbox=-170,18,-65,72&q=' + encodeURIComponent(q);
+    const r = await fetch(u, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'MyFiberCheck/1.0 (myfibercheck.com)' } });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json(); if (sugCache.size > 2000) sugCache.clear(); sugCache.set(q, d); res.json(d);
+  } catch (e) { console.log('suggest backup failed:', e.message); res.status(502).json({ features: [] }); }
+});
 app.post('/api/check', async (req, res) => {
   const address = String(req.body?.address || '').trim().slice(0, 200);
   if (address.length < 5) return res.status(400).json({ error: 'Please enter your street address.' });
@@ -531,7 +545,10 @@ app.get('/stats', (req, res) => {
   const ss = all.filter(inRange);
   const evHas = (x, k) => x.ev.some(([, n]) => n.split(':')[0] === k);
   const reached = (x, k) => { if (k === 'view') return true; const i = STEPS.findIndex(s => s[0] === k); return STEPS.slice(i).some(([kk]) => evHas(x, kk)) || (k === 'engaged' && x.ev.length > 0); };
-  const human = x => !x.auto && (x.ev.length > 0 || x.secs >= 5);
+  // Automated: flagged by the browser, or a Linux desktop that stayed 0 seconds and did nothing but load
+  // (no typing, checks, taps or form). Anyone who interacts at all is never counted as automated.
+  const isBot = x => x.auto || (x.os === 'Linux' && x.device === 'desktop' && x.secs === 0 && x.ev.every(([, n]) => n === 'engaged'));
+  const human = x => !isBot(x) && (x.ev.length > 0 || x.secs >= 5);
   const hs = ss.filter(human);
   const funnelRows = STEPS.map(([k, l], i) => { const n = hs.filter(x => reached(x, k)).length; return { k, l, n }; });
   const funnel = funnelRows.map((r, i) => { const prev = i ? funnelRows[i - 1].n : r.n; const drop = i && prev ? Math.round(100 * (prev - r.n) / prev) : 0;
@@ -541,7 +558,7 @@ app.get('/stats', (req, res) => {
   const dur = s => s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's';
   const tzName = tz => ({ 'America/New_York': 'Eastern', 'America/Detroit': 'Eastern', 'America/Chicago': 'Central', 'America/Denver': 'Mountain', 'America/Boise': 'Mountain', 'America/Phoenix': 'Arizona', 'America/Los_Angeles': 'Pacific', 'America/Anchorage': 'Alaska', 'Pacific/Honolulu': 'Hawaii' }[tz] || tz || '?');
   const journeys = ss.slice(0, 50).map(x => `<tr class="${x.ev.some(([, n]) => n === 'lead_ok') ? 'lead' : ''}">
-<td>${fmtT(x.start)}</td><td>${human(x) ? '<span class="h">Person</span>' : x.auto ? '<span class="b">Automated</span>' : '<span class="u">Unconfirmed</span>'}</td>
+<td>${fmtT(x.start)}</td><td>${human(x) ? '<span class="h">Person</span>' : isBot(x) ? '<span class="b">Automated</span>' : '<span class="u">Unconfirmed</span>'}</td>
 <td>${esc(x.pages.join(' → '))}</td><td>${esc(x.utm && x.utm.c ? x.source + ' / ' + x.utm.c : x.source)}${x.refHost && x.refHost !== x.source ? `<br><small>${esc(x.refHost)}</small>` : ''}</td>
 <td>${esc(x.loc || tzName(x.tz))}<br><small>${esc(x.lang)}</small></td><td>${x.device} · ${esc(x.br)} · ${esc(x.os)}<br><small>${esc(x.scr)}${x.newVisit ? ' · new' : ' · returning'}</small></td>
 <td>${dur(x.secs)}<br><small>${x.scroll}% scrolled</small></td><td>${esc(furthest(x))}</td>
