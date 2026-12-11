@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { latLngToCell, gridDisk } from 'h3-js';
+import { latLngToCell, gridDisk, cellToLatLng } from 'h3-js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -463,6 +463,35 @@ app.get('/fiber-internet/:st', (req, res, next) => {
   }));
 });
 
+
+// Where fiber is inside a city: FCC hexes within ~6 miles of the city center, grouped by side of town, plus a dot map.
+const areaCache = new Map();
+const PCOL = ['#1F8A7A', '#E07A2E', '#3B5BDB', '#A23B72', '#7A8B99'];
+function cityAreas(c) {
+  const key = c.st + '/' + c.slug; if (areaCache.has(key)) return areaCache.get(key);
+  const keep = c.providers.slice(0, 4).map(p => p[0]);
+  const kx = 111.32 * Math.cos(c.lat * Math.PI / 180), pts = [];
+  for (const h of gridDisk(latLngToCell(c.lat, c.lng, 8), 13)) {
+    const v = hexMap.get(h); if (!v) continue;
+    const [la, ln] = cellToLatLng(h), x = (ln - c.lng) * kx, y = (la - c.lat) * 111.32;
+    const top = v.reduce((a, b) => b[2] > a[2] ? b : a); const homes = v.reduce((t, r) => t + r[2], 0);
+    pts.push({ x, y, homes, by: v, top: top[0] });
+  }
+  if (pts.length < 8) { areaCache.set(key, null); return null; }
+  const side = p => Math.hypot(p.x, p.y) < 2 ? 'Central' : (a => a < 45 || a >= 315 ? 'East' : a < 135 ? 'North' : a < 225 ? 'West' : 'South')((Math.atan2(p.y, p.x) * 180 / Math.PI + 360) % 360);
+  const sides = {};
+  for (const p of pts) { const s = (sides[side(p)] ||= { homes: 0, by: {} }); for (const [k, , n] of p.by) { s.homes += n; s.by[k] = (s.by[k] || 0) + n; } }
+  const total = Object.values(sides).reduce((t, s) => t + s.homes, 0);
+  const rows = ['Central', 'North', 'East', 'South', 'West'].filter(k => sides[k]).map(k => { const s = sides[k]; const lead = Object.entries(s.by).sort((a, b) => b[1] - a[1]); return { k, homes: s.homes, pct: Math.round(100 * s.homes / total), lead: lead[0][0], more: lead.slice(1, 3).map(e => e[0]) }; });
+  const R = Math.max(...pts.map(p => Math.max(Math.abs(p.x), Math.abs(p.y)))) || 1, W = 520, sc = (W / 2 - 14) / R, mx = Math.max(...pts.map(p => p.homes));
+  const col = k => PCOL[keep.includes(k) ? keep.indexOf(k) : 4];
+  const dots = pts.sort((a, b) => a.homes - b.homes).map(p => `<circle cx="${(W / 2 + p.x * sc).toFixed(1)}" cy="${(W / 2 - p.y * sc).toFixed(1)}" r="${(2 + 7 * Math.sqrt(p.homes / mx)).toFixed(1)}" fill="${col(p.top)}" fill-opacity=".75"/>`).join('');
+  const used = [...new Set(pts.map(p => keep.includes(p.top) ? p.top : 'other'))];
+  const legend = used.map(k => `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><i style="width:10px;height:10px;border-radius:50%;background:${k === 'other' ? PCOL[4] : col(k)};display:inline-block"></i>${esc(k === 'other' ? 'Other fiber' : pname(k))}</span>`).join('');
+  const svg = `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="Map of where fiber providers report service around ${esc(c.name)}" style="width:100%;max-width:520px;background:#F4F7F8;border-radius:12px;display:block"><line x1="${W / 2}" y1="8" x2="${W / 2}" y2="${W - 8}" stroke="#D5DEE4"/><line x1="8" y1="${W / 2}" x2="${W - 8}" y2="${W / 2}" stroke="#D5DEE4"/>${dots}<text x="${W / 2 + 6}" y="20" font-size="12" fill="#4A5D70">N</text><circle cx="${W / 2}" cy="${W / 2}" r="4" fill="#0F1B2A"/><text x="${W / 2 + 8}" y="${W / 2 - 8}" font-size="12" fill="#0F1B2A">${esc(c.name)} center</text></svg>`;
+  const out = { rows, svg, legend, miles: Math.round(R * 0.621) };
+  areaCache.set(key, out); return out;
+}
 app.get('/fiber-internet/:st/:slug', (req, res, next) => {
   const st = req.params.st.toUpperCase(), c = byState.get(st)?.get(req.params.slug);
   if (!c) return next();
@@ -490,6 +519,11 @@ app.get('/fiber-internet/:st/:slug', (req, res, next) => {
 ${priced.length ? `<h3 style="font-size:20px;margin:28px 0 8px">Fiber plans and prices in ${esc(c.name)}</h3>
 <table><thead><tr><th>Provider</th><th>Plans</th></tr></thead><tbody>${priced.map(([k]) => `<tr><td><strong>${esc(pname(k))}</strong></td><td>${PLANS[k].tiers ? PLANS[k].tiers.map(([sp, pz]) => `${sp} ${money(pz)}/mo*`).join(' · ') : `from ${money(PLANS[k].from)}/mo*`}</td></tr>`).join('')}</tbody></table>
 <p class="src" style="color:#4A5D70">*Starting prices from each provider's public offers${tiered.length ? ` (${tiered.map(([k]) => `${pname(k)}: ${PLANS[k].note}`).join('; ')})` : ''}, checked ${UPDATED}. Plans and promotions vary by address; our team confirms yours before you sign up.${c.providers.some(p => p[0] === 'att') ? ' <a href="/att-fiber-availability">How to check AT&amp;T Fiber availability</a>' : ''}</p>` : ''}
+${(ar => ar ? `<h3 style="font-size:20px;margin:28px 0 8px">Where fiber is in ${esc(c.name)}</h3>
+<p class="body">Each dot is a small area (about a third of a square mile) where a provider reports fiber, sized by how many homes it covers and colored by the provider covering the most homes there. It covers about ${ar.miles} miles around the city center.</p>
+${ar.svg}<p class="src" style="color:#4A5D70;margin-top:8px">${ar.legend}</p>
+<table><thead><tr><th>Part of town</th><th>Share of fiber homes</th><th>Main provider</th><th>Also there</th></tr></thead><tbody>${ar.rows.map(r => `<tr><td><strong>${r.k}</strong></td><td>${r.pct || "<1"}% (${num(r.homes)} homes)</td><td>${esc(pname(r.lead))}</td><td>${r.more.map(k => esc(pname(k))).join(', ') || '–'}</td></tr>`).join('')}</tbody></table>
+<p class="src" style="color:#4A5D70">Source: FCC National Broadband Map, June 2026 data. Coverage can differ house to house, so check your exact address.</p>` : '')(cityAreas(c))}
 <h3 style="font-size:20px;margin:28px 0 8px">No fiber on your street yet?</h3>
 <p class="body">Fiber in ${esc(c.name)} is still expanding street by street. If it hasn't reached you, 5G home internet can be a fast option: AT&amp;T Internet Air (from $55/mo) and Verizon 5G Home (from $35/mo with a Verizon phone plan) depend on wireless coverage at your address. Check your address and we'll tell you what's available.</p>
 <p class="ccta"><a class="cta" href="#addr">Check your ${esc(c.name)} address →</a></p>
